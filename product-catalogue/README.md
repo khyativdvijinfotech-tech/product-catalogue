@@ -19,6 +19,18 @@ it through every component as a prop:
 Click **Switch to dark mode** or **Switch to light mode** to try it. The
 authentication use case can be added as a separate context later.
 
+## Redux Toolkit: Wishlist
+
+The wishlist is managed with Redux Toolkit:
+
+- `src/store.js` creates the Redux store and wishlist slice.
+- `App.jsx` uses `useSelector` to read wishlist product ids.
+- `useDispatch` is used to add, remove, or clear wishlist items.
+- Wishlist ids are saved in `localStorage`, so they remain after a page refresh.
+
+This keeps the wishlist state separate from the local component state used for
+search, filters, cart, and the currently open page.
+
 ## React Compiler
 
 The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).

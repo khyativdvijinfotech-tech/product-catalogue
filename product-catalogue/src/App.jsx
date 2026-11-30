@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import products from "./data/products.json";
 import { useTheme } from "./ThemeContext";
 import ThemeToggle from "./ThemeToggle";
+import {
+  clearWishlist,
+  removeFromWishlist,
+  toggleWishlist,
+} from "./store";
 import "./App.css";
 
 const cartStorageKey = "product-catalogue-cart";
@@ -39,15 +45,23 @@ function loadCart() {
 
 function App() {
   const { theme } = useTheme();
+  const dispatch = useDispatch();
+  const wishlistIds = useSelector((state) => state.wishlist.productIds);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [priceRange, setPriceRange] = useState("all");
   const [cart, setCart] = useState(loadCart);
   const [isCartPage, setIsCartPage] = useState(() => window.location.hash === "#cart");
+  const [isWishlistPage, setIsWishlistPage] = useState(
+    () => window.location.hash === "#wishlist",
+  );
   const selectedPriceRange = priceRanges.find((range) => range.value === priceRange);
 
   useEffect(() => {
-    const syncPageWithHash = () => setIsCartPage(window.location.hash === "#cart");
+    const syncPageWithHash = () => {
+      setIsCartPage(window.location.hash === "#cart");
+      setIsWishlistPage(window.location.hash === "#wishlist");
+    };
     window.addEventListener("hashchange", syncPageWithHash);
 
     return () => window.removeEventListener("hashchange", syncPageWithHash);
@@ -63,6 +77,10 @@ function App() {
 
   const openCart = () => {
     window.location.hash = "#cart";
+  };
+
+  const openWishlist = () => {
+    window.location.hash = "#wishlist";
   };
 
   const openCatalogue = () => {
@@ -110,25 +128,87 @@ function App() {
       product.price >= selectedPriceRange.min && product.price <= selectedPriceRange.max;
     return matchesSearch && matchesCategory && matchesPrice;
   });
+  const wishlistProducts = wishlistIds
+    .map((id) => productsById.get(id))
+    .filter(Boolean);
 
   return (
     <div className={`container ${theme}-theme`}>
       <header className="page-header">
-        <h1>{isCartPage ? "Your Cart" : "Product Catalogue"}</h1>
+        <h1>
+          {isCartPage
+            ? "Your Cart"
+            : isWishlistPage
+              ? "Your Wishlist"
+              : "Product Catalogue"}
+        </h1>
         <div className="header-actions">
           <ThemeToggle />
-          {isCartPage ? (
-            <button type="button" className="page-navigation-button" onClick={openCatalogue}>
-              Continue Shopping
-            </button>
-          ) : (
+          {!isCartPage && (
             <button type="button" className="page-navigation-button" onClick={openCart}>
               Cart ({cartItemCount})
             </button>
           )}
+          {!isWishlistPage && (
+            <button type="button" className="page-navigation-button" onClick={openWishlist}>
+              Wishlist ({wishlistIds.length})
+            </button>
+          )}
+          {(isCartPage || isWishlistPage) && (
+            <button type="button" className="page-navigation-button" onClick={openCatalogue}>
+              Continue Shopping
+            </button>
+          )}
         </div>
       </header>
-      {isCartPage ? (
+      {isWishlistPage ? (
+        <section className="wishlist" aria-labelledby="wishlist-title">
+          <div className="cart-heading">
+            <h2 id="wishlist-title">
+              {wishlistIds.length} {wishlistIds.length === 1 ? "item" : "items"}
+            </h2>
+            {wishlistIds.length > 0 && (
+              <button
+                type="button"
+                className="clear-cart"
+                onClick={() => dispatch(clearWishlist())}
+              >
+                Clear Wishlist
+              </button>
+            )}
+          </div>
+          {wishlistProducts.length === 0 ? (
+            <p>Your wishlist is empty.</p>
+          ) : (
+            <ul className="wishlist-items">
+              {wishlistProducts.map((product) => (
+                <li className="wishlist-item" key={product.id}>
+                  <img src={product.image} alt="" />
+                  <div className="cart-product-info">
+                    <h3>{product.name}</h3>
+                    <p>{product.category}</p>
+                    <p>₹{product.price.toLocaleString("en-IN")}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="wishlist-action"
+                    onClick={() => addToCart(product.id)}
+                  >
+                    Add to Cart
+                  </button>
+                  <button
+                    type="button"
+                    className="remove-cart-item"
+                    onClick={() => dispatch(removeFromWishlist(product.id))}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : isCartPage ? (
         <section className="cart" aria-labelledby="cart-title">
           <div className="cart-heading">
             <h2 id="cart-title">
@@ -231,9 +311,26 @@ function App() {
                   <p>Category: {product.category}</p>
                   <p>Price: ₹{product.price}</p>
                   <p>Rating: {product.rating}</p>
-                  <button type="button" onClick={() => addToCart(product.id)}>
-                    Add to Cart
-                  </button>
+                  <div className="product-actions">
+                    <button type="button" onClick={() => addToCart(product.id)}>
+                      Add to Cart
+                    </button>
+                    <button
+                      type="button"
+                      className={`wishlist-button ${
+                        wishlistIds.includes(product.id) ? "active" : ""
+                      }`}
+                      aria-label={
+                        wishlistIds.includes(product.id)
+                          ? `Remove ${product.name} from wishlist`
+                          : `Add ${product.name} to wishlist`
+                      }
+                      aria-pressed={wishlistIds.includes(product.id)}
+                      onClick={() => dispatch(toggleWishlist(product.id))}
+                    >
+                      {wishlistIds.includes(product.id) ? "♥" : "♡"}
+                    </button>
+                  </div>
                 </div>
               ))
             )}
