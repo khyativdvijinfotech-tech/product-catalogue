@@ -1,24 +1,20 @@
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import products from "./data/products.json";
 import { useTheme } from "./ThemeContext";
 import ThemeToggle from "./ThemeToggle";
+import ProductList from "./features/products/ProductList";
+import {
+  fetchProducts,
+  fetchUsdToInrRate,
+} from "./features/products/productSlice";
 import {
   clearWishlist,
   removeFromWishlist,
-  toggleWishlist,
 } from "./store";
+import { formatPrice } from "./utils/formatPrice";
 import "./App.css";
 
-const cartStorageKey = "product-catalogue-cart";
-const productsById = new Map(products.map((product) => [product.id, product]));
-const priceRanges = [
-  { value: "all", label: "Price: All Prices", min: 0, max: Infinity },
-  { value: "under-1000", label: "Under ₹1,000", min: 0, max: 999 },
-  { value: "1000-5000", label: "₹1,000–₹5,000", min: 1000, max: 5000 },
-  { value: "5001-10000", label: "₹5,001–₹10,000", min: 5001, max: 10000 },
-  { value: "over-10000", label: "Above ₹10,000", min: 10001, max: Infinity },
-];
+const cartStorageKey = "product-catalogue-api-cart";
 
 function loadCart() {
   try {
@@ -33,7 +29,7 @@ function loadCart() {
     return parsedCart.filter(
       (item) =>
         item &&
-        productsById.has(item.id) &&
+        Number.isInteger(item.id) &&
         Number.isInteger(item.quantity) &&
         item.quantity > 0,
     );
@@ -46,16 +42,41 @@ function loadCart() {
 function App() {
   const { theme } = useTheme();
   const dispatch = useDispatch();
+  const products = useSelector((state) => state.products.items);
+  const productsStatus = useSelector((state) => state.products.status);
+  const productsError = useSelector((state) => state.products.error);
+  const exchangeRate = useSelector((state) => state.products.exchangeRate);
+  const exchangeRateStatus = useSelector(
+    (state) => state.products.exchangeRateStatus,
+  );
+  const exchangeRateError = useSelector(
+    (state) => state.products.exchangeRateError,
+  );
   const wishlistIds = useSelector((state) => state.wishlist.productIds);
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("all");
-  const [priceRange, setPriceRange] = useState("all");
   const [cart, setCart] = useState(loadCart);
   const [isCartPage, setIsCartPage] = useState(() => window.location.hash === "#cart");
   const [isWishlistPage, setIsWishlistPage] = useState(
     () => window.location.hash === "#wishlist",
   );
-  const selectedPriceRange = priceRanges.find((range) => range.value === priceRange);
+  const productsById = new Map(products.map((product) => [product.id, product]));
+
+  useEffect(() => {
+    dispatch(fetchProducts());
+    dispatch(fetchUsdToInrRate());
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (productsStatus !== "succeeded") {
+      return;
+    }
+
+    const availableProductIds = new Set(products.map((product) => product.id));
+    wishlistIds.forEach((productId) => {
+      if (!availableProductIds.has(productId)) {
+        dispatch(removeFromWishlist(productId));
+      }
+    });
+  }, [dispatch, products, productsStatus, wishlistIds]);
 
   useEffect(() => {
     const syncPageWithHash = () => {
@@ -69,11 +90,16 @@ function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(cartStorageKey, JSON.stringify(cart));
+      const availableProductIds = new Set(products.map((product) => product.id));
+      const savedCart =
+        productsStatus === "succeeded"
+          ? cart.filter((item) => availableProductIds.has(item.id))
+          : cart;
+      localStorage.setItem(cartStorageKey, JSON.stringify(savedCart));
     } catch (error) {
       console.error("Unable to save the cart to local storage.", error);
     }
-  }, [cart]);
+  }, [cart, products, productsStatus]);
 
   const openCart = () => {
     window.location.hash = "#cart";
@@ -115,22 +141,30 @@ function App() {
     setCart((currentCart) => currentCart.filter((item) => item.id !== productId));
   };
 
-  const cartItemCount = cart.reduce((total, item) => total + item.quantity, 0);
-  const cartTotal = cart.reduce((total, item) => {
+  const visibleCart =
+    productsStatus === "succeeded"
+      ? cart.filter((item) => productsById.has(item.id))
+      : cart;
+  const cartItemCount = visibleCart.reduce(
+    (total, item) => total + item.quantity,
+    0,
+  );
+  const cartTotal = visibleCart.reduce((total, item) => {
     const product = productsById.get(item.id);
     return total + (product ? product.price * item.quantity : 0);
   }, 0);
 
-  const filteredProducts = products.filter((product) => {
-    const matchesSearch = product.name.toLowerCase().includes(search.toLowerCase());
-    const matchesCategory = category === "all" || product.category === category;
-    const matchesPrice =
-      product.price >= selectedPriceRange.min && product.price <= selectedPriceRange.max;
-    return matchesSearch && matchesCategory && matchesPrice;
-  });
   const wishlistProducts = wishlistIds
     .map((id) => productsById.get(id))
-    .filter(Boolean);
+    .filter((product) => product !== undefined);
+  const catalogueIsLoading =
+    productsStatus === "loading" ||
+    productsStatus === "idle" ||
+    exchangeRateStatus === "loading" ||
+    exchangeRateStatus === "idle";
+  const catalogueError = [productsError, exchangeRateError]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div className={`container ${theme}-theme`}>
@@ -177,17 +211,26 @@ function App() {
               </button>
             )}
           </div>
-          {wishlistProducts.length === 0 ? (
+          {wishlistIds.length === 0 ? (
             <p>Your wishlist is empty.</p>
+          ) : productsStatus !== "succeeded" ||
+            exchangeRateStatus !== "succeeded" ? (
+            <p role="alert">
+              {catalogueIsLoading
+                ? "Loading wishlist products..."
+                : `Could not load wishlist products: ${catalogueError}`}
+            </p>
+          ) : wishlistProducts.length === 0 ? (
+            <p>These products are no longer available.</p>
           ) : (
             <ul className="wishlist-items">
               {wishlistProducts.map((product) => (
                 <li className="wishlist-item" key={product.id}>
-                  <img src={product.image} alt="" />
+                  <img src={product.thumbnail} alt="" />
                   <div className="cart-product-info">
-                    <h3>{product.name}</h3>
+                    <h3>{product.title}</h3>
                     <p>{product.category}</p>
-                    <p>₹{product.price.toLocaleString("en-IN")}</p>
+                    <p>{formatPrice(product.price, exchangeRate)}</p>
                   </div>
                   <button
                     type="button"
@@ -214,32 +257,39 @@ function App() {
             <h2 id="cart-title">
               {cartItemCount} {cartItemCount === 1 ? "item" : "items"}
             </h2>
-            {cart.length > 0 && (
+            {visibleCart.length > 0 && (
               <button type="button" className="clear-cart" onClick={() => setCart([])}>
                 Clear Cart
               </button>
             )}
           </div>
-          {cart.length === 0 ? (
+          {visibleCart.length === 0 ? (
             <p>Your cart is empty.</p>
+          ) : productsStatus !== "succeeded" ||
+            exchangeRateStatus !== "succeeded" ? (
+            <p role="alert">
+              {catalogueIsLoading
+                ? "Loading cart products..."
+                : `Could not load cart products: ${catalogueError}`}
+            </p>
           ) : (
             <>
               <ul className="cart-items">
-                {cart.map((item) => {
+                {visibleCart.map((item) => {
                   const product = productsById.get(item.id);
                   if (!product) return null;
 
                   return (
                     <li className="cart-item" key={product.id}>
-                      <img src={product.image} alt="" />
+                      <img src={product.thumbnail} alt="" />
                       <div className="cart-product-info">
-                        <h3>{product.name}</h3>
-                        <p>₹{product.price.toLocaleString("en-IN")} each</p>
+                        <h3>{product.title}</h3>
+                        <p>{formatPrice(product.price, exchangeRate)} each</p>
                       </div>
                       <div className="cart-quantity">
                         <button
                           type="button"
-                          aria-label={`Decrease quantity of ${product.name}`}
+                          aria-label={`Decrease quantity of ${product.title}`}
                           onClick={() => updateQuantity(product.id, -1)}
                         >
                           −
@@ -247,14 +297,17 @@ function App() {
                         <span>{item.quantity}</span>
                         <button
                           type="button"
-                          aria-label={`Increase quantity of ${product.name}`}
+                          aria-label={`Increase quantity of ${product.title}`}
                           onClick={() => updateQuantity(product.id, 1)}
                         >
                           +
                         </button>
                       </div>
                       <p className="cart-line-total">
-                        ₹{(product.price * item.quantity).toLocaleString("en-IN")}
+                        {formatPrice(
+                          product.price * item.quantity,
+                          exchangeRate,
+                        )}
                       </p>
                       <button
                         type="button"
@@ -267,75 +320,14 @@ function App() {
                   );
                 })}
               </ul>
-              <p className="cart-total">Total: ₹{cartTotal.toLocaleString("en-IN")}</p>
+              <p className="cart-total">
+                Total: {formatPrice(cartTotal, exchangeRate)}
+              </p>
             </>
           )}
         </section>
       ) : (
-        <>
-          <div className="search-filter">
-            <input
-              type="text"
-              placeholder="Search products..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <select value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="all">All Categories</option>
-              <option value="Electronics">Electronics</option>
-              <option value="Fashion">Fashion</option>
-              <option value="Home">Home</option>
-              <option value="Accessories">Accessories</option>
-            </select>
-            <select
-              aria-label="Filter by price range"
-              value={priceRange}
-              onChange={(e) => setPriceRange(e.target.value)}
-            >
-              {priceRanges.map((range) => (
-                <option key={range.value} value={range.value}>
-                  {range.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="product-list">
-            {filteredProducts.length === 0 ? (
-              <p>No products found.</p>
-            ) : (
-              filteredProducts.map((product) => (
-                <div className="product-card" key={product.id}>
-                  <img src={product.image} alt={product.name} />
-                  <h2>{product.name}</h2>
-                  <p>{product.description}</p>
-                  <p>Category: {product.category}</p>
-                  <p>Price: ₹{product.price}</p>
-                  <p>Rating: {product.rating}</p>
-                  <div className="product-actions">
-                    <button type="button" onClick={() => addToCart(product.id)}>
-                      Add to Cart
-                    </button>
-                    <button
-                      type="button"
-                      className={`wishlist-button ${
-                        wishlistIds.includes(product.id) ? "active" : ""
-                      }`}
-                      aria-label={
-                        wishlistIds.includes(product.id)
-                          ? `Remove ${product.name} from wishlist`
-                          : `Add ${product.name} to wishlist`
-                      }
-                      aria-pressed={wishlistIds.includes(product.id)}
-                      onClick={() => dispatch(toggleWishlist(product.id))}
-                    >
-                      {wishlistIds.includes(product.id) ? "♥" : "♡"}
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </>
+        <ProductList onAddToCart={addToCart} />
       )}
     </div>
   );

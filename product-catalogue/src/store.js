@@ -1,7 +1,7 @@
 import { configureStore, createSlice } from "@reduxjs/toolkit";
-import products from "./data/products.json";
+import productsReducer from "./features/products/productSlice";
 
-const wishlistStorageKey = "product-catalogue-wishlist";
+const wishlistStorageKey = "product-catalogue-api-wishlist";
 
 function loadWishlist() {
   try {
@@ -15,10 +15,7 @@ function loadWishlist() {
       return [];
     }
 
-    // Keep only product ids that exist in the catalogue.
-    return parsedWishlist.filter((id) =>
-      products.some((product) => product.id === id),
-    );
+    return [...new Set(parsedWishlist.filter(Number.isInteger))];
   } catch (error) {
     console.error("Could not load wishlist:", error);
     return [];
@@ -56,6 +53,7 @@ export const { toggleWishlist, removeFromWishlist, clearWishlist } =
 export const store = configureStore({
   reducer: {
     wishlist: wishlistSlice.reducer,
+    products: productsReducer,
   },
 });
 

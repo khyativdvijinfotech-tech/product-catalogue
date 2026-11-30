@@ -49,6 +49,29 @@ h1 {
   gap: 10px;
 }
 
+.products-message {
+  padding: 18px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--surface-background);
+  color: var(--text-color);
+}
+
+.products-message button {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 5px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+}
+
+.exchange-rate {
+  margin: 0 0 15px;
+  color: var(--muted-color);
+  text-align: right;
+}
+
 .product-card .wishlist-button {
   min-width: 42px;
   border-color: #be123c;
