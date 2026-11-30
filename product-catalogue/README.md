@@ -40,6 +40,8 @@ Redux Toolkit's `createAsyncThunk`.
 
 ```text
 src/
+  api/
+    apiClient.js
   features/
     products/
       productSlice.js
@@ -53,21 +55,24 @@ src/
 
 ### How the API flow works
 
-1. `src/features/products/productSlice.js` defines `fetchProducts` with
-   `createAsyncThunk`. It requests the API, checks the response, and returns
-   the products array.
-2. The same file creates the products slice. Its `extraReducers` handle the
-   pending, fulfilled, and rejected thunk actions to update `status`, `items`,
-   and `error`.
-3. `src/store.js` registers the products reducer alongside the wishlist
+1. `src/api/apiClient.js` creates one Axios instance, sets a timeout and JSON
+   headers, and stores both API endpoint URLs.
+2. Its request interceptor logs outgoing requests. Its response interceptor
+   logs successful responses and reports HTTP or network errors. The shared
+   `getApiErrorMessage` helper turns Axios failures into readable messages.
+3. `src/features/products/productSlice.js` uses the Axios instance in
+   `createAsyncThunk` to load products and the USD-to-INR rate.
+4. The products slice's `extraReducers` handle pending, fulfilled, and
+   rejected thunk actions to update loading, data, and error state.
+5. `src/store.js` registers the products reducer alongside the wishlist
    reducer.
-4. `src/main.jsx` wraps the app in React Redux's `Provider` and passes it the
+6. `src/main.jsx` wraps the app in React Redux's `Provider` and passes it the
    configured store.
-5. `src/App.jsx` dispatches `fetchProducts` when the app loads.
-6. `src/features/products/ProductList.jsx` reads products, status, errors, and
+7. `src/App.jsx` dispatches the API thunks when the app loads.
+8. `src/features/products/ProductList.jsx` reads products, status, errors, and
    wishlist IDs with `useSelector`. It uses `useDispatch` for wishlist actions
    and retrying a failed request.
-7. The product list displays a loading message, a retryable error message, or
+9. The product list displays a loading message, a retryable error message, or
    the products. Search, category, price filters, cart, and wishlist continue
    to work with the API's product data.
 

@@ -1,7 +1,9 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import apiClient, {
+  API_ENDPOINTS,
+  getApiErrorMessage,
+} from "../../api/apiClient";
 
-const productsUrl = "https://dummyjson.com/products";
-const exchangeRateUrl = "https://api.exchangerate-api.com/v4/latest/USD";
 const nonVegetarianGroceryNames =
   /\b(beef|chicken|fish|seafood|poultry|meat|eggs?)\b|(?:cat|dog)\s+food/i;
 
@@ -17,13 +19,8 @@ export const fetchProducts = createAsyncThunk(
   "products/fetchProducts",
   async (_, { rejectWithValue }) => {
     try {
-      const response = await fetch(productsUrl);
-
-      if (!response.ok) {
-        return rejectWithValue("Could not fetch products. Please try again.");
-      }
-
-      const data = await response.json();
+      const response = await apiClient.get(API_ENDPOINTS.products);
+      const data = response.data;
 
       if (!Array.isArray(data.products)) {
         return rejectWithValue("The product data was not in the expected format.");
@@ -32,7 +29,7 @@ export const fetchProducts = createAsyncThunk(
       return data.products.filter(isVegetarianProduct);
     } catch (error) {
       return rejectWithValue(
-        error instanceof Error ? error.message : "Something went wrong.",
+        getApiErrorMessage(error, "Could not fetch products. Please try again."),
       );
     }
   },
@@ -48,13 +45,8 @@ export const fetchUsdToInrRate = createAsyncThunk(
   "products/fetchUsdToInrRate",
   async (_, { rejectWithValue }) => {
     try {
-      const response = await fetch(exchangeRateUrl);
-
-      if (!response.ok) {
-        return rejectWithValue("Could not fetch the USD to INR exchange rate.");
-      }
-
-      const data = await response.json();
+      const response = await apiClient.get(API_ENDPOINTS.exchangeRate);
+      const data = response.data;
       const rate = data.rates?.INR;
 
       if (typeof rate !== "number" || rate <= 0) {
@@ -64,7 +56,10 @@ export const fetchUsdToInrRate = createAsyncThunk(
       return { rate, date: data.date };
     } catch (error) {
       return rejectWithValue(
-        error instanceof Error ? error.message : "Something went wrong.",
+        getApiErrorMessage(
+          error,
+          "Could not fetch the USD to INR exchange rate.",
+        ),
       );
     }
   },
