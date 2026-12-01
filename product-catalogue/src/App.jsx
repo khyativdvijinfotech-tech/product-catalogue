@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useTheme } from "./ThemeContext";
 import ThemeToggle from "./ThemeToggle";
+import LoginPage from "./features/auth/LoginPage";
+import ProtectedRoute from "./features/auth/ProtectedRoute";
 import ProductList from "./features/products/ProductList";
 import {
   fetchProducts,
@@ -11,6 +13,7 @@ import {
   clearWishlist,
   removeFromWishlist,
 } from "./store";
+import { logout } from "./features/auth/authSlice";
 import { formatPrice } from "./utils/formatPrice";
 import "./App.css";
 
@@ -42,6 +45,10 @@ function loadCart() {
 function App() {
   const { theme } = useTheme();
   const dispatch = useDispatch();
+  const isAuthenticated = useSelector(
+    (state) => state.auth.isAuthenticated,
+  );
+  const user = useSelector((state) => state.auth.user);
   const products = useSelector((state) => state.products.items);
   const productsStatus = useSelector((state) => state.products.status);
   const productsError = useSelector((state) => state.products.error);
@@ -57,6 +64,9 @@ function App() {
   const [isCartPage, setIsCartPage] = useState(() => window.location.hash === "#cart");
   const [isWishlistPage, setIsWishlistPage] = useState(
     () => window.location.hash === "#wishlist",
+  );
+  const [isLoginPage, setIsLoginPage] = useState(
+    () => window.location.hash === "#login",
   );
   const productsById = new Map(products.map((product) => [product.id, product]));
 
@@ -82,6 +92,7 @@ function App() {
     const syncPageWithHash = () => {
       setIsCartPage(window.location.hash === "#cart");
       setIsWishlistPage(window.location.hash === "#wishlist");
+      setIsLoginPage(window.location.hash === "#login");
     };
     window.addEventListener("hashchange", syncPageWithHash);
 
@@ -107,6 +118,10 @@ function App() {
 
   const openWishlist = () => {
     window.location.hash = "#wishlist";
+  };
+
+  const openLogin = () => {
+    window.location.hash = "#login";
   };
 
   const openCatalogue = () => {
@@ -170,162 +185,210 @@ function App() {
     <div className={`container ${theme}-theme`}>
       <header className="page-header">
         <h1>
-          {isCartPage
-            ? "Your Cart"
-            : isWishlistPage
-              ? "Your Wishlist"
-              : "Product Catalogue"}
+          {isLoginPage
+            ? "Sign In"
+            : isCartPage
+              ? "Your Cart"
+              : isWishlistPage
+                ? "Your Wishlist"
+                : "Product Catalogue"}
         </h1>
         <div className="header-actions">
           <ThemeToggle />
-          {!isCartPage && (
-            <button type="button" className="page-navigation-button" onClick={openCart}>
+          {isAuthenticated ? (
+            <>
+              {user && (
+                <span className="authenticated-user">{user.username}</span>
+              )}
+              <button
+                type="button"
+                className="page-navigation-button"
+                onClick={() => dispatch(logout())}
+              >
+                Sign out
+              </button>
+            </>
+          ) : (
+            !isLoginPage && (
+              <button
+                type="button"
+                className="page-navigation-button"
+                onClick={openLogin}
+              >
+                Sign in
+              </button>
+            )
+          )}
+          {!isCartPage && !isLoginPage && (
+            <button
+              type="button"
+              className="page-navigation-button"
+              onClick={openCart}
+            >
               Cart ({cartItemCount})
             </button>
           )}
-          {!isWishlistPage && (
-            <button type="button" className="page-navigation-button" onClick={openWishlist}>
+          {!isWishlistPage && !isLoginPage && (
+            <button
+              type="button"
+              className="page-navigation-button"
+              onClick={openWishlist}
+            >
               Wishlist ({wishlistIds.length})
             </button>
           )}
-          {(isCartPage || isWishlistPage) && (
-            <button type="button" className="page-navigation-button" onClick={openCatalogue}>
+          {(isCartPage || isWishlistPage || isLoginPage) && (
+            <button
+              type="button"
+              className="page-navigation-button"
+              onClick={openCatalogue}
+            >
               Continue Shopping
             </button>
           )}
         </div>
       </header>
-      {isWishlistPage ? (
-        <section className="wishlist" aria-labelledby="wishlist-title">
-          <div className="cart-heading">
-            <h2 id="wishlist-title">
-              {wishlistIds.length} {wishlistIds.length === 1 ? "item" : "items"}
-            </h2>
-            {wishlistIds.length > 0 && (
-              <button
-                type="button"
-                className="clear-cart"
-                onClick={() => dispatch(clearWishlist())}
-              >
-                Clear Wishlist
-              </button>
-            )}
-          </div>
-          {wishlistIds.length === 0 ? (
-            <p>Your wishlist is empty.</p>
-          ) : productsStatus !== "succeeded" ||
-            exchangeRateStatus !== "succeeded" ? (
-            <p role="alert">
-              {catalogueIsLoading
-                ? "Loading wishlist products..."
-                : `Could not load wishlist products: ${catalogueError}`}
-            </p>
-          ) : wishlistProducts.length === 0 ? (
-            <p>These products are no longer available.</p>
-          ) : (
-            <ul className="wishlist-items">
-              {wishlistProducts.map((product) => (
-                <li className="wishlist-item" key={product.id}>
-                  <img src={product.thumbnail} alt="" />
-                  <div className="cart-product-info">
-                    <h3>{product.title}</h3>
-                    <p>{product.category}</p>
-                    <p>{formatPrice(product.price, exchangeRate)}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className="wishlist-action"
-                    onClick={() => addToCart(product.id)}
-                  >
-                    Add to Cart
-                  </button>
-                  <button
-                    type="button"
-                    className="remove-cart-item"
-                    onClick={() => dispatch(removeFromWishlist(product.id))}
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : isCartPage ? (
-        <section className="cart" aria-labelledby="cart-title">
-          <div className="cart-heading">
-            <h2 id="cart-title">
-              {cartItemCount} {cartItemCount === 1 ? "item" : "items"}
-            </h2>
-            {visibleCart.length > 0 && (
-              <button type="button" className="clear-cart" onClick={() => setCart([])}>
-                Clear Cart
-              </button>
-            )}
-          </div>
-          {visibleCart.length === 0 ? (
-            <p>Your cart is empty.</p>
-          ) : productsStatus !== "succeeded" ||
-            exchangeRateStatus !== "succeeded" ? (
-            <p role="alert">
-              {catalogueIsLoading
-                ? "Loading cart products..."
-                : `Could not load cart products: ${catalogueError}`}
-            </p>
-          ) : (
-            <>
-              <ul className="cart-items">
-                {visibleCart.map((item) => {
-                  const product = productsById.get(item.id);
-                  if (!product) return null;
-
-                  return (
-                    <li className="cart-item" key={product.id}>
-                      <img src={product.thumbnail} alt="" />
-                      <div className="cart-product-info">
-                        <h3>{product.title}</h3>
-                        <p>{formatPrice(product.price, exchangeRate)} each</p>
-                      </div>
-                      <div className="cart-quantity">
-                        <button
-                          type="button"
-                          aria-label={`Decrease quantity of ${product.title}`}
-                          onClick={() => updateQuantity(product.id, -1)}
-                        >
-                          −
-                        </button>
-                        <span>{item.quantity}</span>
-                        <button
-                          type="button"
-                          aria-label={`Increase quantity of ${product.title}`}
-                          onClick={() => updateQuantity(product.id, 1)}
-                        >
-                          +
-                        </button>
-                      </div>
-                      <p className="cart-line-total">
-                        {formatPrice(
-                          product.price * item.quantity,
-                          exchangeRate,
-                        )}
-                      </p>
-                      <button
-                        type="button"
-                        className="remove-cart-item"
-                        onClick={() => removeFromCart(product.id)}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="cart-total">
-                Total: {formatPrice(cartTotal, exchangeRate)}
+      {isLoginPage ? (
+        <LoginPage onLoginSuccess={openCatalogue} />
+      ) : isWishlistPage ? (
+        <ProtectedRoute>
+          <section className="wishlist" aria-labelledby="wishlist-title">
+            <div className="cart-heading">
+              <h2 id="wishlist-title">
+                {wishlistIds.length} {wishlistIds.length === 1 ? "item" : "items"}
+              </h2>
+              {wishlistIds.length > 0 && (
+                <button
+                  type="button"
+                  className="clear-cart"
+                  onClick={() => dispatch(clearWishlist())}
+                >
+                  Clear Wishlist
+                </button>
+              )}
+            </div>
+            {wishlistIds.length === 0 ? (
+              <p>Your wishlist is empty.</p>
+            ) : productsStatus !== "succeeded" ||
+              exchangeRateStatus !== "succeeded" ? (
+              <p role="alert">
+                {catalogueIsLoading
+                  ? "Loading wishlist products..."
+                  : `Could not load wishlist products: ${catalogueError}`}
               </p>
-            </>
-          )}
-        </section>
+            ) : wishlistProducts.length === 0 ? (
+              <p>These products are no longer available.</p>
+            ) : (
+              <ul className="wishlist-items">
+                {wishlistProducts.map((product) => (
+                  <li className="wishlist-item" key={product.id}>
+                    <img src={product.thumbnail} alt="" />
+                    <div className="cart-product-info">
+                      <h3>{product.title}</h3>
+                      <p>{product.category}</p>
+                      <p>{formatPrice(product.price, exchangeRate)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="wishlist-action"
+                      onClick={() => addToCart(product.id)}
+                    >
+                      Add to Cart
+                    </button>
+                    <button
+                      type="button"
+                      className="remove-cart-item"
+                      onClick={() => dispatch(removeFromWishlist(product.id))}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </ProtectedRoute>
+      ) : isCartPage ? (
+        <ProtectedRoute>
+          <section className="cart" aria-labelledby="cart-title">
+            <div className="cart-heading">
+              <h2 id="cart-title">
+                {cartItemCount} {cartItemCount === 1 ? "item" : "items"}
+              </h2>
+              {visibleCart.length > 0 && (
+                <button
+                  type="button"
+                  className="clear-cart"
+                  onClick={() => setCart([])}
+                >
+                  Clear Cart
+                </button>
+              )}
+            </div>
+            {visibleCart.length === 0 ? (
+              <p>Your cart is empty.</p>
+            ) : productsStatus !== "succeeded" ||
+              exchangeRateStatus !== "succeeded" ? (
+              <p role="alert">
+                {catalogueIsLoading
+                  ? "Loading cart products..."
+                  : `Could not load cart products: ${catalogueError}`}
+              </p>
+            ) : (
+              <>
+                <ul className="cart-items">
+                  {visibleCart.map((item) => {
+                    const product = productsById.get(item.id);
+                    if (!product) return null;
+
+                    return (
+                      <li className="cart-item" key={product.id}>
+                        <img src={product.thumbnail} alt="" />
+                        <div className="cart-product-info">
+                          <h3>{product.title}</h3>
+                          <p>{formatPrice(product.price, exchangeRate)} each</p>
+                        </div>
+                        <div className="cart-quantity">
+                          <button
+                            type="button"
+                            aria-label={`Decrease quantity of ${product.title}`}
+                            onClick={() => updateQuantity(product.id, -1)}
+                          >
+                            −
+                          </button>
+                          <span>{item.quantity}</span>
+                          <button
+                            type="button"
+                            aria-label={`Increase quantity of ${product.title}`}
+                            onClick={() => updateQuantity(product.id, 1)}
+                          >
+                            +
+                          </button>
+                        </div>
+                        <p className="cart-line-total">
+                          {formatPrice(
+                            product.price * item.quantity,
+                            exchangeRate,
+                          )}
+                        </p>
+                        <button
+                          type="button"
+                          className="remove-cart-item"
+                          onClick={() => removeFromCart(product.id)}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="cart-total">
+                  Total: {formatPrice(cartTotal, exchangeRate)}
+                </p>
+              </>
+            )}
+          </section>
+        </ProtectedRoute>
       ) : (
         <ProductList onAddToCart={addToCart} />
       )}

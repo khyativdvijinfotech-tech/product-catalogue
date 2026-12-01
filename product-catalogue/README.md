@@ -16,8 +16,8 @@ it through every component as a prop:
 - `useTheme` reads the shared theme and toggle function with `useContext`.
 - `App` applies the theme to the page, while `ThemeToggle` changes it.
 
-Click **Switch to dark mode** or **Switch to light mode** to try it. The
-authentication use case can be added as a separate context later.
+Click **Switch to dark mode** or **Switch to light mode** to try it.
+Authentication state is managed separately with Redux Toolkit.
 
 ## Redux Toolkit: Wishlist
 
@@ -85,6 +85,14 @@ shows an error and lets the user retry. The API data uses `title` and
 `thumbnail` for product names and images.
 Non-vegetarian grocery items (including meat, fish, and eggs) and pet food are
 filtered out of the catalogue.
+
+## Authentication
+
+The cart and wishlist are protected by a Redux Toolkit authentication state.
+Use the demo credentials `admin` / `admin123` to sign in. The demo token and
+user are stored in local storage and cleared by **Sign out**. The token is only
+a client-side demo value, not a server-issued JWT, and the credentials are
+hard-coded; this flow is not suitable for production authentication.
 
 ## React Compiler
 

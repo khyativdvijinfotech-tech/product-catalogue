@@ -1,4 +1,8 @@
 import { configureStore, createSlice } from "@reduxjs/toolkit";
+import authReducer, {
+  tokenStorageKey,
+  userStorageKey,
+} from "./features/auth/authSlice";
 import productsReducer from "./features/products/productSlice";
 
 const wishlistStorageKey = "product-catalogue-api-wishlist";
@@ -52,6 +56,7 @@ export const { toggleWishlist, removeFromWishlist, clearWishlist } =
 
 export const store = configureStore({
   reducer: {
+    auth: authReducer,
     wishlist: wishlistSlice.reducer,
     products: productsReducer,
   },
@@ -59,9 +64,18 @@ export const store = configureStore({
 
 store.subscribe(() => {
   try {
-    const productIds = store.getState().wishlist.productIds;
+    const state = store.getState();
+    const productIds = state.wishlist.productIds;
     localStorage.setItem(wishlistStorageKey, JSON.stringify(productIds));
+
+    if (state.auth.isAuthenticated) {
+      localStorage.setItem(tokenStorageKey, state.auth.token);
+      localStorage.setItem(userStorageKey, JSON.stringify(state.auth.user));
+    } else {
+      localStorage.removeItem(tokenStorageKey);
+      localStorage.removeItem(userStorageKey);
+    }
   } catch (error) {
-    console.error("Could not save wishlist:", error);
+    console.error("Could not save application state to local storage:", error);
   }
 });

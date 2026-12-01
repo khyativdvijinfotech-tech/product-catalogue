@@ -132,6 +132,65 @@ h1 {
   cursor: pointer;
 }
 
+.authenticated-user {
+  align-self: center;
+  color: var(--muted-color);
+}
+
+.login-page {
+  display: grid;
+  min-height: calc(100vh - 60px);
+  place-items: center;
+}
+
+.login-form {
+  display: grid;
+  width: min(100%, 380px);
+  gap: 12px;
+  padding: 28px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--surface-background);
+  box-sizing: border-box;
+}
+
+.login-form h2,
+.login-form p {
+  margin: 0;
+}
+
+.login-form > p {
+  color: var(--muted-color);
+}
+
+.login-form input {
+  padding: 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  background: var(--surface-background);
+  color: var(--text-color);
+  font: inherit;
+}
+
+.login-form button {
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 5px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+  font: inherit;
+}
+
+.login-form button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.login-form .login-error {
+  color: #b91c1c;
+}
+
 .theme-toggle {
   padding: 10px 14px;
   border: 1px solid var(--border-color);
