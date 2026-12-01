@@ -1,6 +1,9 @@
 import { createSlice } from "@reduxjs/toolkit";
 
-const users = [{ username: "admin", password: "admin123" }];
+const users = [
+  { username: "admin", password: "admin123", role: "Admin" },
+  { username: "user", password: "user123", role: "User" },
+];
 export const tokenStorageKey = "token";
 export const userStorageKey = "product-catalogue-auth-user";
 
@@ -13,7 +16,8 @@ function loadStoredAuth() {
       Boolean(token) &&
       user &&
       typeof user === "object" &&
-      typeof user.username === "string";
+      typeof user.username === "string" &&
+      (user.role === "Admin" || user.role === "User");
 
     return {
       user: isAuthenticated ? user : null,
@@ -76,7 +80,7 @@ export function login({ username, password }) {
 
     dispatch(
       loginSucceeded({
-        user: { username: matchedUser.username },
+        user: { username: matchedUser.username, role: matchedUser.role },
         token: `demo-${crypto.randomUUID()}`,
       }),
     );

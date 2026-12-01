@@ -65,6 +65,9 @@ function App() {
   const [isWishlistPage, setIsWishlistPage] = useState(
     () => window.location.hash === "#wishlist",
   );
+  const [isAdminPage, setIsAdminPage] = useState(
+    () => window.location.hash === "#admin",
+  );
   const [isLoginPage, setIsLoginPage] = useState(
     () => window.location.hash === "#login",
   );
@@ -92,6 +95,7 @@ function App() {
     const syncPageWithHash = () => {
       setIsCartPage(window.location.hash === "#cart");
       setIsWishlistPage(window.location.hash === "#wishlist");
+      setIsAdminPage(window.location.hash === "#admin");
       setIsLoginPage(window.location.hash === "#login");
     };
     window.addEventListener("hashchange", syncPageWithHash);
@@ -122,6 +126,10 @@ function App() {
 
   const openLogin = () => {
     window.location.hash = "#login";
+  };
+
+  const openAdmin = () => {
+    window.location.hash = "#admin";
   };
 
   const openCatalogue = () => {
@@ -187,6 +195,8 @@ function App() {
         <h1>
           {isLoginPage
             ? "Sign In"
+            : isAdminPage
+              ? "Admin Dashboard"
             : isCartPage
               ? "Your Cart"
               : isWishlistPage
@@ -198,7 +208,9 @@ function App() {
           {isAuthenticated ? (
             <>
               {user && (
-                <span className="authenticated-user">{user.username}</span>
+                <span className="authenticated-user">
+                  {user.username} ({user.role})
+                </span>
               )}
               <button
                 type="button"
@@ -219,6 +231,15 @@ function App() {
               </button>
             )
           )}
+          {isAuthenticated && user?.role === "Admin" && !isAdminPage && (
+            <button
+              type="button"
+              className="page-navigation-button"
+              onClick={openAdmin}
+            >
+              Admin Dashboard
+            </button>
+          )}
           {!isCartPage && !isLoginPage && (
             <button
               type="button"
@@ -237,7 +258,7 @@ function App() {
               Wishlist ({wishlistIds.length})
             </button>
           )}
-          {(isCartPage || isWishlistPage || isLoginPage) && (
+          {(isCartPage || isWishlistPage || isAdminPage || isLoginPage) && (
             <button
               type="button"
               className="page-navigation-button"
@@ -250,6 +271,13 @@ function App() {
       </header>
       {isLoginPage ? (
         <LoginPage onLoginSuccess={openCatalogue} />
+      ) : isAdminPage ? (
+        <ProtectedRoute requiredRole="Admin">
+          <section className="admin-dashboard">
+            <p>Manage catalogue products. Changes are local to this session.</p>
+            <ProductList onAddToCart={addToCart} isAdmin />
+          </section>
+        </ProtectedRoute>
       ) : isWishlistPage ? (
         <ProtectedRoute>
           <section className="wishlist" aria-labelledby="wishlist-title">
@@ -390,7 +418,10 @@ function App() {
           </section>
         </ProtectedRoute>
       ) : (
-        <ProductList onAddToCart={addToCart} />
+        <ProductList
+          onAddToCart={addToCart}
+          isAdmin={user?.role === "Admin"}
+        />
       )}
     </div>
   );

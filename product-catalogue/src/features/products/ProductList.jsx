@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { toggleWishlist } from "../../store";
-import { fetchProducts, fetchUsdToInrRate } from "./productSlice";
+import {
+  addProduct,
+  deleteProduct,
+  fetchProducts,
+  fetchUsdToInrRate,
+  updateProduct,
+} from "./productSlice";
 import { formatPrice } from "../../utils/formatPrice";
 
 const priceRanges = [
@@ -11,7 +17,7 @@ const priceRanges = [
   { value: "over-20000", label: "Above ₹20,000", min: 20000.01, max: Infinity },
 ];
 
-function ProductList({ onAddToCart }) {
+function ProductList({ onAddToCart, isAdmin = false }) {
   const dispatch = useDispatch();
   const products = useSelector((state) => state.products.items);
   const status = useSelector((state) => state.products.status);
@@ -28,6 +34,65 @@ function ProductList({ onAddToCart }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [priceRange, setPriceRange] = useState("all");
+  const [productForm, setProductForm] = useState(null);
+  const [formError, setFormError] = useState("");
+
+  const openNewProductForm = () => {
+    setFormError("");
+    setProductForm({
+      id: null,
+      title: "",
+      description: "",
+      category: "",
+      price: "",
+      thumbnail: "",
+    });
+  };
+
+  const openEditProductForm = (product) => {
+    setFormError("");
+    setProductForm({ ...product, price: String(product.price) });
+  };
+
+  const updateFormField = (event) => {
+    const { name, value } = event.target;
+    setProductForm((currentForm) => ({ ...currentForm, [name]: value }));
+  };
+
+  const saveProduct = (event) => {
+    event.preventDefault();
+    const product = {
+      title: productForm.title.trim(),
+      description: productForm.description.trim(),
+      category: productForm.category.trim(),
+      price: Number(productForm.price),
+      thumbnail: productForm.thumbnail.trim(),
+    };
+
+    if (
+      !product.title ||
+      !product.category ||
+      !product.thumbnail ||
+      !Number.isFinite(product.price) ||
+      product.price <= 0
+    ) {
+      setFormError("Enter a title, category, image URL, and price above zero.");
+      return;
+    }
+
+    if (productForm.id === null) {
+      dispatch(addProduct(product));
+    } else {
+      dispatch(updateProduct({ ...product, id: productForm.id }));
+    }
+    setProductForm(null);
+  };
+
+  const removeProduct = (product) => {
+    if (window.confirm(`Delete "${product.title}" from the catalogue?`)) {
+      dispatch(deleteProduct(product.id));
+    }
+  };
 
   const selectedPriceRange = priceRanges.find(
     (range) => range.value === priceRange,
@@ -79,6 +144,80 @@ function ProductList({ onAddToCart }) {
 
   return (
     <>
+      {isAdmin && (
+        <section className="admin-product-tools" aria-labelledby="admin-tools-title">
+          <div className="admin-product-heading">
+            <h2 id="admin-tools-title">Product management</h2>
+            <button type="button" onClick={openNewProductForm}>
+              Add Product
+            </button>
+          </div>
+          {productForm && (
+            <form className="admin-product-form" onSubmit={saveProduct}>
+              <h3>{productForm.id === null ? "Add Product" : "Edit Product"}</h3>
+              <label>
+                Product name
+                <input
+                  name="title"
+                  required
+                  value={productForm.title}
+                  onChange={updateFormField}
+                />
+              </label>
+              <label>
+                Category
+                <input
+                  name="category"
+                  required
+                  value={productForm.category}
+                  onChange={updateFormField}
+                />
+              </label>
+              <label>
+                Price (USD)
+                <input
+                  name="price"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  value={productForm.price}
+                  onChange={updateFormField}
+                />
+              </label>
+              <label>
+                Image URL
+                <input
+                  name="thumbnail"
+                  type="url"
+                  required
+                  value={productForm.thumbnail}
+                  onChange={updateFormField}
+                />
+              </label>
+              <label>
+                Description
+                <textarea
+                  name="description"
+                  value={productForm.description}
+                  onChange={updateFormField}
+                />
+              </label>
+              {formError && <p className="login-error" role="alert">{formError}</p>}
+              <div className="product-actions">
+                <button type="submit">Save Product</button>
+                <button
+                  type="button"
+                  className="cancel-product-edit"
+                  onClick={() => setProductForm(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
       <p className="exchange-rate">
         Exchange rate: $1 = ₹{exchangeRate.toFixed(2)} (rate date: {exchangeRateDate})
       </p>
@@ -145,6 +284,24 @@ function ProductList({ onAddToCart }) {
                   >
                     {isInWishlist ? "♥" : "♡"}
                   </button>
+                  {isAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        className="admin-edit-button"
+                        onClick={() => openEditProductForm(product)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-delete-button"
+                        onClick={() => removeProduct(product)}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             );

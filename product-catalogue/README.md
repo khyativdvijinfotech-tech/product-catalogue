@@ -86,13 +86,22 @@ shows an error and lets the user retry. The API data uses `title` and
 Non-vegetarian grocery items (including meat, fish, and eggs) and pet food are
 filtered out of the catalogue.
 
-## Authentication
+## Authentication and roles
 
-The cart and wishlist are protected by a Redux Toolkit authentication state.
-Use the demo credentials `admin` / `admin123` to sign in. The demo token and
-user are stored in local storage and cleared by **Sign out**. The token is only
-a client-side demo value, not a server-issued JWT, and the credentials are
-hard-coded; this flow is not suitable for production authentication.
+The demo login has two hard-coded accounts:
+
+- Admin: `admin` / `admin123`
+- User: `user` / `user123`
+
+Redux stores the signed-in user and role. Cart and wishlist require a signed-in
+user; the Admin Dashboard and product management controls require the Admin
+role. Admin add/edit/delete changes are held in Redux for the current session
+and are not saved to the remote products API.
+
+The demo token and user are stored in local storage and cleared by **Sign out**.
+The token is not server-issued, and client-side roles are not secure: a user
+can modify browser state. Use server-side authentication and authorization
+before using this flow with real accounts or data.
 
 ## React Compiler
 

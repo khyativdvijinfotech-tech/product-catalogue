@@ -22,7 +22,10 @@ function LoginPage({ onLoginSuccess }) {
         <h2>Sign in</h2>
         <p>Sign in to access your cart and wishlist.</p>
         <p className="login-demo-credentials">
-          Demo credentials: <strong>admin</strong> / <strong>admin123</strong>
+          Admin: <strong>admin</strong> / <strong>admin123</strong>
+          <br />
+          User: <strong>user</strong> / <strong>user123</strong>
+          User: <strong>user</strong> / <strong>user123</strong>
         </p>
         <label htmlFor="login-username">Username</label>
         <input

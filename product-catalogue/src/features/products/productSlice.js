@@ -82,7 +82,30 @@ const productSlice = createSlice({
     exchangeRateStatus: "idle",
     exchangeRateError: null,
   },
-  reducers: {},
+  reducers: {
+    addProduct(state, action) {
+      const nextId =
+        state.items.reduce((highestId, product) => Math.max(highestId, product.id), 0) +
+        1;
+      state.items.unshift({ ...action.payload, id: nextId, rating: 0 });
+    },
+    updateProduct(state, action) {
+      const productIndex = state.items.findIndex(
+        (product) => product.id === action.payload.id,
+      );
+      if (productIndex !== -1) {
+        state.items[productIndex] = {
+          ...state.items[productIndex],
+          ...action.payload,
+        };
+      }
+    },
+    deleteProduct(state, action) {
+      state.items = state.items.filter(
+        (product) => product.id !== action.payload,
+      );
+    },
+  },
   extraReducers: (builder) => {
     builder
       .addCase(fetchProducts.pending, (state) => {
@@ -113,4 +136,6 @@ const productSlice = createSlice({
   },
 });
 
+export const { addProduct, updateProduct, deleteProduct } =
+  productSlice.actions;
 export default productSlice.reducer;
