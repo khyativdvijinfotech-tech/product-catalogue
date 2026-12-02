@@ -191,8 +191,8 @@ function App() {
 
   return (
     <div className={`container ${theme}-theme`}>
-      <header className="page-header">
-        <h1>
+      <header className="mb-8 grid grid-cols-1 items-center gap-3 md:grid-cols-[1fr_auto_1fr]">
+        <h1 className="m-0 text-2xl font-bold md:col-start-2 md:row-start-1 md:text-3xl">
           {isLoginPage
             ? "Sign In"
             : isAdminPage
@@ -203,7 +203,7 @@ function App() {
                 ? "Your Wishlist"
                 : "Product Catalogue"}
         </h1>
-        <div className="header-actions">
+        <div className="flex flex-wrap items-center justify-center gap-2 md:col-start-3 md:row-start-1 md:justify-end">
           <ThemeToggle />
           {isAuthenticated ? (
             <>
@@ -214,7 +214,7 @@ function App() {
               )}
               <button
                 type="button"
-                className="page-navigation-button"
+                className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                 onClick={() => dispatch(logout())}
               >
                 Sign out
@@ -224,7 +224,7 @@ function App() {
             !isLoginPage && (
               <button
                 type="button"
-                className="page-navigation-button"
+                className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                 onClick={openLogin}
               >
                 Sign in
@@ -234,7 +234,7 @@ function App() {
           {isAuthenticated && user?.role === "Admin" && !isAdminPage && (
             <button
               type="button"
-              className="page-navigation-button"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
               onClick={openAdmin}
             >
               Admin Dashboard
@@ -243,7 +243,7 @@ function App() {
           {!isCartPage && !isLoginPage && (
             <button
               type="button"
-              className="page-navigation-button"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
               onClick={openCart}
             >
               Cart ({cartItemCount})
@@ -252,7 +252,7 @@ function App() {
           {!isWishlistPage && !isLoginPage && (
             <button
               type="button"
-              className="page-navigation-button"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
               onClick={openWishlist}
             >
               Wishlist ({wishlistIds.length})
@@ -261,7 +261,7 @@ function App() {
           {(isCartPage || isWishlistPage || isAdminPage || isLoginPage) && (
             <button
               type="button"
-              className="page-navigation-button"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
               onClick={openCatalogue}
             >
               Continue Shopping

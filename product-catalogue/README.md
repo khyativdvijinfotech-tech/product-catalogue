@@ -103,6 +103,22 @@ The token is not server-issued, and client-side roles are not secure: a user
 can modify browser state. Use server-side authentication and authorization
 before using this flow with real accounts or data.
 
+## Learning Tailwind CSS in this project
+
+Tailwind is enabled through the Vite plugin and imported in `src/index.css`.
+The first styling pass is intentionally limited to three existing components:
+
+1. The header in `src/App.jsx` uses flex and grid utilities to arrange the
+   navigation, with responsive alignment and hover/focus states for buttons.
+2. `src/features/auth/LoginPage.jsx` uses spacing, grid, width, border, shadow,
+   and focus utilities to style the form without changing its behavior.
+3. `src/features/products/ProductList.jsx` uses a responsive grid for the
+   catalogue and hover, spacing, and shadow utilities for product cards.
+
+Try adjusting utilities such as `gap-5`, `p-4`, or `lg:grid-cols-3` to see how
+spacing and responsive layout change. Existing CSS remains in place for other
+parts of the app that have not yet been converted.
+
 ## React Compiler
 
 The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).

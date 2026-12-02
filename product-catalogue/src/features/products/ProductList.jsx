@@ -252,7 +252,7 @@ function ProductList({ onAddToCart, isAdmin = false }) {
           ))}
         </select>
       </div>
-      <div className="product-list">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {filteredProducts.length === 0 ? (
           <p>No products found.</p>
         ) : (
@@ -260,20 +260,31 @@ function ProductList({ onAddToCart, isAdmin = false }) {
             const isInWishlist = wishlistIds.includes(product.id);
 
             return (
-              <div className="product-card" key={product.id}>
-                <img src={product.thumbnail} alt={product.title} />
-                <h2>{product.title}</h2>
-                <p>{product.description}</p>
-                <p>Category: {product.category}</p>
-                <p>Price: {formatPrice(product.price, exchangeRate)}</p>
-                <p>Rating: {product.rating}</p>
+              <div
+                className="product-card group rounded-xl border border-[var(--border-color)] bg-[var(--surface-background)] p-4 shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg"
+                key={product.id}
+              >
+                <img
+                  className="h-40 w-full rounded-lg object-contain transition-transform duration-200 group-hover:scale-105"
+                  src={product.thumbnail}
+                  alt={product.title}
+                />
+                <h2 className="mt-4 text-xl font-semibold">{product.title}</h2>
+                <p className="mt-2 text-sm text-[var(--muted-color)]">{product.description}</p>
+                <p className="mt-2 text-sm text-[var(--muted-color)]">Category: {product.category}</p>
+                <p className="mt-2 font-semibold">Price: {formatPrice(product.price, exchangeRate)}</p>
+                <p className="mt-2 text-sm text-[var(--muted-color)]">Rating: {product.rating}</p>
                 <div className="product-actions">
-                  <button type="button" onClick={() => onAddToCart(product.id)}>
+                  <button
+                    className="rounded-md border px-3 py-2 transition-colors hover:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                    type="button"
+                    onClick={() => onAddToCart(product.id)}
+                  >
                     Add to Cart
                   </button>
                   <button
+                    className={`wishlist-button rounded-md border px-3 py-2 transition-colors hover:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600 ${isInWishlist ? "active" : ""}`}
                     type="button"
-                    className={`wishlist-button ${isInWishlist ? "active" : ""}`}
                     aria-label={
                       isInWishlist
                         ? `Remove ${product.title} from wishlist`
@@ -287,15 +298,15 @@ function ProductList({ onAddToCart, isAdmin = false }) {
                   {isAdmin && (
                     <>
                       <button
+                        className="admin-edit-button rounded-md border px-3 py-2 transition-colors hover:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
                         type="button"
-                        className="admin-edit-button"
                         onClick={() => openEditProductForm(product)}
                       >
                         Edit
                       </button>
                       <button
+                        className="admin-delete-button rounded-md border px-3 py-2 transition-colors hover:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
                         type="button"
-                        className="admin-delete-button"
                         onClick={() => removeProduct(product)}
                       >
                         Delete
