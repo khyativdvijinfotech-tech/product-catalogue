@@ -2,6 +2,20 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
+## Backend API
+
+A standalone Express API is available in [`backend/`](./backend/). Setup
+commands, the complete backend structure, and file-by-file explanations are in
+[`backend/README.md`](./backend/README.md). It provides MongoDB-backed
+registration/login, role-protected Product CRUD, and public product listing and
+detail APIs.
+
+The frontend uses `http://localhost:5000/api/v1` by default. Set
+`VITE_API_BASE_URL` in a frontend `.env` file to point it at another API base
+URL. Run the backend and frontend on their configured local ports; set
+`CLIENT_ORIGINS` in the backend environment if the frontend origin differs
+from the default.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
@@ -31,10 +45,7 @@ The wishlist is managed with Redux Toolkit:
 This keeps the wishlist state separate from the local component state used for
 search, filters, cart, and the currently open page.
 
-## Redux Toolkit: Products API
-
-The catalogue loads product data from `https://dummyjson.com/products` with
-Redux Toolkit's `createAsyncThunk`.
+## Redux Toolkit: Backend Product API
 
 ### Folder structure
 
@@ -43,9 +54,15 @@ src/
   api/
     apiClient.js
   features/
+    auth/
+      authApi.js
+      authSlice.js
+      authStorage.js
     products/
+      productsApi.js
       productSlice.js
       ProductList.jsx
+      ProductDetails.jsx
   utils/
     formatPrice.js
   store.js
@@ -53,55 +70,28 @@ src/
   App.jsx
 ```
 
-### How the API flow works
+`src/features/products/productsApi.js` provides Axios service functions for
+list, details, create, update, and delete requests. `productSlice.js` uses
+Redux Toolkit async thunks to store list/detail/mutation loading and error
+states plus pagination metadata. `ProductList.jsx` displays the server-paged
+catalogue and filter controls; `ProductDetails.jsx` loads the selected product.
 
-1. `src/api/apiClient.js` creates one Axios instance, sets a timeout and JSON
-   headers, and stores both API endpoint URLs.
-2. Its request interceptor logs outgoing requests. Its response interceptor
-   logs successful responses and reports HTTP or network errors. The shared
-   `getApiErrorMessage` helper turns Axios failures into readable messages.
-3. `src/features/products/productSlice.js` uses the Axios instance in
-   `createAsyncThunk` to load products and the USD-to-INR rate.
-4. The products slice's `extraReducers` handle pending, fulfilled, and
-   rejected thunk actions to update loading, data, and error state.
-5. `src/store.js` registers the products reducer alongside the wishlist
-   reducer.
-6. `src/main.jsx` wraps the app in React Redux's `Provider` and passes it the
-   configured store.
-7. `src/App.jsx` dispatches the API thunks when the app loads.
-8. `src/features/products/ProductList.jsx` reads products, status, errors, and
-   wishlist IDs with `useSelector`. It uses `useDispatch` for wishlist actions
-   and retrying a failed request.
-9. The product list displays a loading message, a retryable error message, or
-   the products. Search, category, price filters, cart, and wishlist continue
-   to work with the API's product data.
-
-DummyJSON returns prices without a currency code, so the app treats them as USD.
-It fetches the latest USD-to-INR rate from
-`https://api.exchangerate-api.com/v4/latest/USD` and converts catalogue
-prices, cart totals, and price filters into INR. The current rate and its date
-are shown above the catalogue. If the exchange-rate request fails, the app
-shows an error and lets the user retry. The API data uses `title` and
-`thumbnail` for product names and images.
-Non-vegetarian grocery items (including meat, fish, and eggs) and pet food are
-filtered out of the catalogue.
+The listing filters (`category`, `minPrice`, `maxPrice`), page number, and
+selected page size are sent to the backend. `src/api/apiClient.js` attaches a
+stored bearer token only to requests sent to the configured backend origin.
+Product reads are public; the API itself verifies the token and admin role for
+write operations. The page hides create/edit/delete controls from non-admins
+as a usability measure, not as a security boundary.
 
 ## Authentication and roles
 
-The demo login has two hard-coded accounts:
-
-- Admin: `admin` / `admin123`
-- User: `user` / `user123`
-
-Redux stores the signed-in user and role. Cart and wishlist require a signed-in
-user; the Admin Dashboard and product management controls require the Admin
-role. Admin add/edit/delete changes are held in Redux for the current session
-and are not saved to the remote products API.
-
-The demo token and user are stored in local storage and cleared by **Sign out**.
-The token is not server-issued, and client-side roles are not secure: a user
-can modify browser state. Use server-side authentication and authorization
-before using this flow with real accounts or data.
+The sign-in form calls the backend `POST /api/v1/auth/login` with email and
+password. Redux stores the server-issued JWT and user, and the API client sends
+the JWT as a Bearer token to backend requests. Sign out removes the stored
+credentials. Product creation, update, and deletion are sent to the backend and
+require an account whose signed JWT role is `admin`; new registrations default
+to `user`. Assign admin roles only through a trusted administrative process,
+then sign in again to receive a token with the updated role.
 
 ## Learning Tailwind CSS in this project
 

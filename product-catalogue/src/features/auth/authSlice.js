@@ -1,11 +1,9 @@
-import { createSlice } from "@reduxjs/toolkit";
+import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import { isAxiosError } from "axios";
+import { loginRequest } from "./authApi";
+import { tokenStorageKey, userStorageKey } from "./authStorage";
 
-const users = [
-  { username: "admin", password: "admin123", role: "Admin" },
-  { username: "user", password: "user123", role: "User" },
-];
-export const tokenStorageKey = "token";
-export const userStorageKey = "product-catalogue-auth-user";
+export { tokenStorageKey, userStorageKey };
 
 function loadStoredAuth() {
   try {
@@ -16,8 +14,8 @@ function loadStoredAuth() {
       Boolean(token) &&
       user &&
       typeof user === "object" &&
-      typeof user.username === "string" &&
-      (user.role === "Admin" || user.role === "User");
+      typeof user.email === "string" &&
+      (user.role === "admin" || user.role === "user");
 
     return {
       user: isAuthenticated ? user : null,
@@ -30,6 +28,34 @@ function loadStoredAuth() {
   }
 }
 
+export const login = createAsyncThunk(
+  "auth/login",
+  async (credentials, { rejectWithValue }) => {
+    try {
+      const response = await loginRequest(credentials);
+      const token = response?.data?.token;
+      const user = response?.data?.user;
+
+      if (
+        typeof token !== "string" ||
+        typeof user?.email !== "string" ||
+        !["admin", "user"].includes(user.role)
+      ) {
+        return rejectWithValue("The login response was not in the expected format.");
+      }
+
+      return { token, user };
+    } catch (error) {
+      const message = isAxiosError(error)
+        ? error.response?.data?.message
+        : null;
+      return rejectWithValue(
+        typeof message === "string" ? message : "Unable to sign in. Try again.",
+      );
+    }
+  },
+);
+
 const authSlice = createSlice({
   name: "auth",
   initialState: {
@@ -38,21 +64,6 @@ const authSlice = createSlice({
     error: null,
   },
   reducers: {
-    loginStarted(state) {
-      state.status = "loading";
-      state.error = null;
-    },
-    loginSucceeded(state, action) {
-      state.user = action.payload.user;
-      state.token = action.payload.token;
-      state.isAuthenticated = true;
-      state.status = "succeeded";
-      state.error = null;
-    },
-    loginFailed(state, action) {
-      state.status = "failed";
-      state.error = action.payload;
-    },
     logout(state) {
       state.user = null;
       state.token = null;
@@ -61,31 +72,26 @@ const authSlice = createSlice({
       state.error = null;
     },
   },
+  extraReducers(builder) {
+    builder
+      .addCase(login.pending, (state) => {
+        state.status = "loading";
+        state.error = null;
+      })
+      .addCase(login.fulfilled, (state, action) => {
+        state.user = action.payload.user;
+        state.token = action.payload.token;
+        state.isAuthenticated = true;
+        state.status = "succeeded";
+        state.error = null;
+      })
+      .addCase(login.rejected, (state, action) => {
+        state.status = "failed";
+        state.error = action.payload || action.error.message;
+      });
+  },
 });
 
-export const { loginStarted, loginSucceeded, loginFailed, logout } =
-  authSlice.actions;
-
-export function login({ username, password }) {
-  return (dispatch) => {
-    dispatch(loginStarted());
-    const matchedUser = users.find(
-      (user) => user.username === username.trim() && user.password === password,
-    );
-
-    if (!matchedUser) {
-      dispatch(loginFailed("Username or password is incorrect."));
-      return false;
-    }
-
-    dispatch(
-      loginSucceeded({
-        user: { username: matchedUser.username, role: matchedUser.role },
-        token: `demo-${crypto.randomUUID()}`,
-      }),
-    );
-    return true;
-  };
-}
+export const { logout } = authSlice.actions;
 
 export default authSlice.reducer;

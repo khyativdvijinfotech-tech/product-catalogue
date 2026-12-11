@@ -6,13 +6,16 @@ function LoginPage({ onLoginSuccess }) {
   const dispatch = useDispatch();
   const status = useSelector((state) => state.auth.status);
   const error = useSelector((state) => state.auth.error);
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    if (dispatch(login({ username, password }))) {
+    try {
+      await dispatch(login({ email, password })).unwrap();
       onLoginSuccess?.();
+    } catch {
+      // The rejected thunk stores the API error in Redux for display below.
     }
   };
 
@@ -26,23 +29,18 @@ function LoginPage({ onLoginSuccess }) {
         <p className="text-[var(--muted-color)]">
           Sign in to access your cart and wishlist.
         </p>
-        <p className="rounded-md bg-[var(--page-background)] p-3 text-sm text-[var(--text-color)]">
-          Admin: <strong>admin</strong> / <strong>admin123</strong>
-          <br />
-          User: <strong>user</strong> / <strong>user123</strong>
-          User: <strong>user</strong> / <strong>user123</strong>
-        </p>
-        <label className="text-sm font-medium" htmlFor="login-username">
-          Username
+        <label className="text-sm font-medium" htmlFor="login-email">
+          Email
         </label>
         <input
           className="rounded-md border border-[var(--border-color)] bg-[var(--surface-background)] px-3 py-2 text-[var(--text-color)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-          id="login-username"
-          name="username"
-          autoComplete="username"
+          id="login-email"
+          name="email"
+          type="email"
+          autoComplete="email"
           required
-          value={username}
-          onChange={(event) => setUsername(event.target.value)}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
         />
         <label className="text-sm font-medium" htmlFor="login-password">
           Password

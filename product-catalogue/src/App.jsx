@@ -1,17 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useTheme } from "./ThemeContext";
+import { getApiAssetUrl } from "./api/apiClient";
 import ThemeToggle from "./ThemeToggle";
 import LoginPage from "./features/auth/LoginPage";
 import ProtectedRoute from "./features/auth/ProtectedRoute";
+import ProductDetails from "./features/products/ProductDetails";
 import ProductList from "./features/products/ProductList";
+import { getProductThumbnail } from "./features/products/productsApi";
 import {
   fetchProducts,
   fetchUsdToInrRate,
 } from "./features/products/productSlice";
 import {
   clearWishlist,
-  removeFromWishlist,
 } from "./store";
 import { logout } from "./features/auth/authSlice";
 import { formatPrice } from "./utils/formatPrice";
@@ -42,6 +44,17 @@ function loadCart() {
   }
 }
 
+function getProductIdFromHash(hash) {
+  const match = hash.match(/^#product\/(.+)$/);
+  if (!match) return null;
+
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
 function App() {
   const { theme } = useTheme();
   const dispatch = useDispatch();
@@ -49,7 +62,11 @@ function App() {
     (state) => state.auth.isAuthenticated,
   );
   const user = useSelector((state) => state.auth.user);
-  const products = useSelector((state) => state.products.items);
+  const cachedProducts = useSelector((state) => state.products.byMongoId);
+  const products = useMemo(
+    () => Object.values(cachedProducts),
+    [cachedProducts],
+  );
   const productsStatus = useSelector((state) => state.products.status);
   const productsError = useSelector((state) => state.products.error);
   const exchangeRate = useSelector((state) => state.products.exchangeRate);
@@ -71,25 +88,15 @@ function App() {
   const [isLoginPage, setIsLoginPage] = useState(
     () => window.location.hash === "#login",
   );
+  const [productDetailId, setProductDetailId] = useState(() =>
+    getProductIdFromHash(window.location.hash),
+  );
   const productsById = new Map(products.map((product) => [product.id, product]));
 
   useEffect(() => {
-    dispatch(fetchProducts());
+    dispatch(fetchProducts({ page: 1, limit: 10 }));
     dispatch(fetchUsdToInrRate());
   }, [dispatch]);
-
-  useEffect(() => {
-    if (productsStatus !== "succeeded") {
-      return;
-    }
-
-    const availableProductIds = new Set(products.map((product) => product.id));
-    wishlistIds.forEach((productId) => {
-      if (!availableProductIds.has(productId)) {
-        dispatch(removeFromWishlist(productId));
-      }
-    });
-  }, [dispatch, products, productsStatus, wishlistIds]);
 
   useEffect(() => {
     const syncPageWithHash = () => {
@@ -97,6 +104,7 @@ function App() {
       setIsWishlistPage(window.location.hash === "#wishlist");
       setIsAdminPage(window.location.hash === "#admin");
       setIsLoginPage(window.location.hash === "#login");
+      setProductDetailId(getProductIdFromHash(window.location.hash));
     };
     window.addEventListener("hashchange", syncPageWithHash);
 
@@ -105,16 +113,11 @@ function App() {
 
   useEffect(() => {
     try {
-      const availableProductIds = new Set(products.map((product) => product.id));
-      const savedCart =
-        productsStatus === "succeeded"
-          ? cart.filter((item) => availableProductIds.has(item.id))
-          : cart;
-      localStorage.setItem(cartStorageKey, JSON.stringify(savedCart));
+      localStorage.setItem(cartStorageKey, JSON.stringify(cart));
     } catch (error) {
       console.error("Unable to save the cart to local storage.", error);
     }
-  }, [cart, products, productsStatus]);
+  }, [cart]);
 
   const openCart = () => {
     window.location.hash = "#cart";
@@ -130,6 +133,10 @@ function App() {
 
   const openAdmin = () => {
     window.location.hash = "#admin";
+  };
+
+  const openProductDetails = (productId) => {
+    window.location.hash = `#product/${encodeURIComponent(productId)}`;
   };
 
   const openCatalogue = () => {
@@ -197,6 +204,8 @@ function App() {
             ? "Sign In"
             : isAdminPage
               ? "Admin Dashboard"
+              : productDetailId
+                ? "Product Details"
             : isCartPage
               ? "Your Cart"
               : isWishlistPage
@@ -209,7 +218,7 @@ function App() {
             <>
               {user && (
                 <span className="authenticated-user">
-                  {user.username} ({user.role})
+                  {user.name || user.email} ({user.role})
                 </span>
               )}
               <button
@@ -231,7 +240,7 @@ function App() {
               </button>
             )
           )}
-          {isAuthenticated && user?.role === "Admin" && !isAdminPage && (
+          {isAuthenticated && user?.role === "admin" && !isAdminPage && (
             <button
               type="button"
               className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
@@ -258,7 +267,11 @@ function App() {
               Wishlist ({wishlistIds.length})
             </button>
           )}
-          {(isCartPage || isWishlistPage || isAdminPage || isLoginPage) && (
+          {(isCartPage ||
+            isWishlistPage ||
+            isAdminPage ||
+            isLoginPage ||
+            productDetailId) && (
             <button
               type="button"
               className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
@@ -272,12 +285,22 @@ function App() {
       {isLoginPage ? (
         <LoginPage onLoginSuccess={openCatalogue} />
       ) : isAdminPage ? (
-        <ProtectedRoute requiredRole="Admin">
+        <ProtectedRoute requiredRole="admin">
           <section className="admin-dashboard">
-            <p>Manage catalogue products. Changes are local to this session.</p>
-            <ProductList onAddToCart={addToCart} isAdmin />
+            <p>Manage catalogue products stored by the backend.</p>
+            <ProductList
+              onAddToCart={addToCart}
+              onOpenProduct={openProductDetails}
+              isAdmin
+            />
           </section>
         </ProtectedRoute>
+      ) : productDetailId ? (
+        <ProductDetails
+          productId={productDetailId}
+          onBack={openCatalogue}
+          onAddToCart={addToCart}
+        />
       ) : isWishlistPage ? (
         <ProtectedRoute>
           <section className="wishlist" aria-labelledby="wishlist-title">
@@ -310,7 +333,12 @@ function App() {
               <ul className="wishlist-items">
                 {wishlistProducts.map((product) => (
                   <li className="wishlist-item" key={product.id}>
-                    <img src={product.thumbnail} alt="" />
+                    <img
+                      src={getApiAssetUrl(
+                        getProductThumbnail(product),
+                      )}
+                      alt=""
+                    />
                     <div className="cart-product-info">
                       <h3>{product.title}</h3>
                       <p>{product.category}</p>
@@ -371,7 +399,12 @@ function App() {
 
                     return (
                       <li className="cart-item" key={product.id}>
-                        <img src={product.thumbnail} alt="" />
+                        <img
+                          src={getApiAssetUrl(
+                            getProductThumbnail(product),
+                          )}
+                          alt=""
+                        />
                         <div className="cart-product-info">
                           <h3>{product.title}</h3>
                           <p>{formatPrice(product.price, exchangeRate)} each</p>
@@ -420,7 +453,8 @@ function App() {
       ) : (
         <ProductList
           onAddToCart={addToCart}
-          isAdmin={user?.role === "Admin"}
+          onOpenProduct={openProductDetails}
+          isAdmin={user?.role === "admin"}
         />
       )}
     </div>

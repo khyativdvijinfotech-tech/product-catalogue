@@ -1,11 +1,16 @@
 import axios from "axios";
+import { tokenStorageKey } from "../features/auth/authStorage";
+
+export const apiBaseUrl =
+  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5000/api/v1";
 
 export const API_ENDPOINTS = {
-  products: "https://dummyjson.com/products",
+  products: "/products",
   exchangeRate: "https://api.exchangerate-api.com/v4/latest/USD",
 };
 
 const apiClient = axios.create({
+  baseURL: apiBaseUrl,
   timeout: 10000,
   headers: {
     Accept: "application/json",
@@ -14,6 +19,17 @@ const apiClient = axios.create({
 
 apiClient.interceptors.request.use(
   (config) => {
+    const requestOrigin = new URL(
+      config.url,
+      config.baseURL ?? apiBaseUrl,
+    ).origin;
+    const apiOrigin = new URL(apiBaseUrl).origin;
+    const token = localStorage.getItem(tokenStorageKey);
+
+    if (token && requestOrigin === apiOrigin) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+
     console.info(
       `[API request] ${config.method?.toUpperCase()} ${config.url}`,
     );
@@ -60,6 +76,18 @@ export function getApiErrorMessage(error, fallbackMessage) {
   return error instanceof Error && error.message
     ? error.message
     : fallbackMessage;
+}
+
+export function getApiAssetUrl(path) {
+  if (typeof path !== "string" || path.trim() === "") {
+    return "";
+  }
+
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+
+  return new URL(path, apiBaseUrl).href;
 }
 
 export default apiClient;

@@ -1,43 +1,114 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import apiClient, {
-  API_ENDPOINTS,
-  getApiErrorMessage,
-} from "../../api/apiClient";
+import apiClient, { getApiErrorMessage } from "../../api/apiClient";
+import {
+  createProduct as createProductRequest,
+  deleteProduct as deleteProductRequest,
+  getProductById,
+  getProducts as getProductsRequest,
+  updateProduct as updateProductRequest,
+} from "./productsApi";
 
-const nonVegetarianGroceryNames =
-  /\b(beef|chicken|fish|seafood|poultry|meat|eggs?)\b|(?:cat|dog)\s+food/i;
+function getErrorMessage(error, fallback) {
+  return getApiErrorMessage(error, fallback);
+}
 
-function isVegetarianProduct(product) {
-  if (product.category !== "groceries") {
-    return true;
-  }
-
-  return !nonVegetarianGroceryNames.test(product.title);
+function createQueryKey(params = {}) {
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(params)
+        .filter(([, value]) => value !== undefined && value !== "")
+        .sort(([first], [second]) => first.localeCompare(second)),
+    ),
+  );
 }
 
 export const fetchProducts = createAsyncThunk(
   "products/fetchProducts",
-  async (_, { rejectWithValue }) => {
+  async (params = {}, { rejectWithValue }) => {
     try {
-      const response = await apiClient.get(API_ENDPOINTS.products);
-      const data = response.data;
+      const result = await getProductsRequest(params);
 
-      if (!Array.isArray(data.products)) {
-        return rejectWithValue("The product data was not in the expected format.");
+      if (
+        !Array.isArray(result.products) ||
+        typeof result.totalProducts !== "number" ||
+        typeof result.totalPages !== "number"
+      ) {
+        return rejectWithValue("The product response was not in the expected format.");
       }
 
-      return data.products.filter(isVegetarianProduct);
+      return { result, queryKey: createQueryKey(params) };
     } catch (error) {
       return rejectWithValue(
-        getApiErrorMessage(error, "Could not fetch products. Please try again."),
+        getErrorMessage(error, "Could not load products. Please try again."),
       );
     }
   },
   {
-    condition: (_, { getState }) => {
-      const status = getState().products.status;
-      return status !== "loading" && status !== "succeeded";
+    condition: (params = {}, { getState }) => {
+      const products = getState().products;
+      const queryKey = createQueryKey(params);
+      const sameRequest = products.listQueryKey === queryKey;
+
+      return !(sameRequest && products.status === "loading");
     },
+  },
+);
+
+export const fetchProductById = createAsyncThunk(
+  "products/fetchProductById",
+  async (id, { rejectWithValue }) => {
+    try {
+      return await getProductById(id);
+    } catch (error) {
+      return rejectWithValue(
+        getErrorMessage(error, "Could not load this product."),
+      );
+    }
+  },
+  {
+    condition: (id, { getState }) => {
+      const detail = getState().products.details[id];
+      return !detail || (detail.status !== "loading" && detail.status !== "succeeded");
+    },
+  },
+);
+
+export const createProduct = createAsyncThunk(
+  "products/createProduct",
+  async (product, { rejectWithValue }) => {
+    try {
+      return await createProductRequest(product);
+    } catch (error) {
+      return rejectWithValue(
+        getErrorMessage(error, "Could not create the product."),
+      );
+    }
+  },
+);
+
+export const updateProduct = createAsyncThunk(
+  "products/updateProduct",
+  async ({ id, product }, { rejectWithValue }) => {
+    try {
+      return await updateProductRequest(id, product);
+    } catch (error) {
+      return rejectWithValue(
+        getErrorMessage(error, "Could not update the product."),
+      );
+    }
+  },
+);
+
+export const deleteProduct = createAsyncThunk(
+  "products/deleteProduct",
+  async (id, { rejectWithValue }) => {
+    try {
+      return await deleteProductRequest(id);
+    } catch (error) {
+      return rejectWithValue(
+        getErrorMessage(error, "Could not delete the product."),
+      );
+    }
   },
 );
 
@@ -45,80 +116,154 @@ export const fetchUsdToInrRate = createAsyncThunk(
   "products/fetchUsdToInrRate",
   async (_, { rejectWithValue }) => {
     try {
-      const response = await apiClient.get(API_ENDPOINTS.exchangeRate);
-      const data = response.data;
-      const rate = data.rates?.INR;
+      const response = await apiClient.get(
+        "https://api.exchangerate-api.com/v4/latest/USD",
+      );
+      const rate = response.data.rates?.INR;
 
       if (typeof rate !== "number" || rate <= 0) {
         return rejectWithValue("The exchange rate data was not in the expected format.");
       }
 
-      return { rate, date: data.date };
+      return { rate, date: response.data.date };
     } catch (error) {
       return rejectWithValue(
-        getApiErrorMessage(
-          error,
-          "Could not fetch the USD to INR exchange rate.",
-        ),
+        getErrorMessage(error, "Could not fetch the USD to INR exchange rate."),
       );
     }
   },
-  {
-    condition: (_, { getState }) => {
-      const status = getState().products.exchangeRateStatus;
-      return status !== "loading" && status !== "succeeded";
-    },
-  },
 );
+
+const initialState = {
+  items: [],
+  byMongoId: {},
+  details: {},
+  status: "idle",
+  error: null,
+  listQueryKey: null,
+  listRequestId: null,
+  totalProducts: 0,
+  totalPages: 0,
+  currentPage: 1,
+  limit: 10,
+  mutationStatus: "idle",
+  mutationError: null,
+  exchangeRate: null,
+  exchangeRateDate: null,
+  exchangeRateStatus: "idle",
+  exchangeRateError: null,
+};
+
+function cacheProduct(state, product) {
+  if (product?._id) {
+    state.byMongoId[product._id] = product;
+  }
+}
 
 const productSlice = createSlice({
   name: "products",
-  initialState: {
-    items: [],
-    status: "idle",
-    error: null,
-    exchangeRate: null,
-    exchangeRateDate: null,
-    exchangeRateStatus: "idle",
-    exchangeRateError: null,
-  },
-  reducers: {
-    addProduct(state, action) {
-      const nextId =
-        state.items.reduce((highestId, product) => Math.max(highestId, product.id), 0) +
-        1;
-      state.items.unshift({ ...action.payload, id: nextId, rating: 0 });
-    },
-    updateProduct(state, action) {
-      const productIndex = state.items.findIndex(
-        (product) => product.id === action.payload.id,
-      );
-      if (productIndex !== -1) {
-        state.items[productIndex] = {
-          ...state.items[productIndex],
-          ...action.payload,
-        };
-      }
-    },
-    deleteProduct(state, action) {
-      state.items = state.items.filter(
-        (product) => product.id !== action.payload,
-      );
-    },
-  },
+  initialState,
+  reducers: {},
   extraReducers: (builder) => {
     builder
-      .addCase(fetchProducts.pending, (state) => {
+      .addCase(fetchProducts.pending, (state, action) => {
         state.status = "loading";
         state.error = null;
+        state.listQueryKey = createQueryKey(action.meta.arg);
+        state.listRequestId = action.meta.requestId;
       })
       .addCase(fetchProducts.fulfilled, (state, action) => {
+        if (state.listRequestId !== action.meta.requestId) return;
+
+        const { result } = action.payload;
         state.status = "succeeded";
-        state.items = action.payload;
+        state.listRequestId = null;
+        state.items = result.products;
+        result.products.forEach((product) => cacheProduct(state, product));
+        state.totalProducts = result.totalProducts;
+        state.totalPages = result.totalPages;
+        state.currentPage = result.currentPage;
+        state.limit = result.limit;
       })
       .addCase(fetchProducts.rejected, (state, action) => {
+        if (
+          action.meta.condition ||
+          state.listRequestId !== action.meta.requestId
+        ) {
+          return;
+        }
+
         state.status = "failed";
+        state.listRequestId = null;
         state.error = action.payload || action.error.message;
+      })
+      .addCase(fetchProductById.pending, (state, action) => {
+        state.details[action.meta.arg] = { status: "loading", error: null };
+      })
+      .addCase(fetchProductById.fulfilled, (state, action) => {
+        const product = action.payload;
+        cacheProduct(state, product);
+        state.details[product._id] = {
+          product,
+          status: "succeeded",
+          error: null,
+        };
+      })
+      .addCase(fetchProductById.rejected, (state, action) => {
+        if (action.meta.condition) return;
+        state.details[action.meta.arg] = {
+          product: null,
+          status: "failed",
+          error: action.payload || action.error.message,
+        };
+      })
+      .addCase(createProduct.pending, (state) => {
+        state.mutationStatus = "loading";
+        state.mutationError = null;
+      })
+      .addCase(createProduct.fulfilled, (state, action) => {
+        state.mutationStatus = "succeeded";
+        cacheProduct(state, action.payload);
+      })
+      .addCase(createProduct.rejected, (state, action) => {
+        state.mutationStatus = "failed";
+        state.mutationError = action.payload || action.error.message;
+      })
+      .addCase(updateProduct.pending, (state) => {
+        state.mutationStatus = "loading";
+        state.mutationError = null;
+      })
+      .addCase(updateProduct.fulfilled, (state, action) => {
+        const product = action.payload;
+        state.mutationStatus = "succeeded";
+        cacheProduct(state, product);
+        state.items = state.items.map((item) =>
+          item._id === product._id ? product : item,
+        );
+        state.details[product._id] = {
+          product,
+          status: "succeeded",
+          error: null,
+        };
+      })
+      .addCase(updateProduct.rejected, (state, action) => {
+        state.mutationStatus = "failed";
+        state.mutationError = action.payload || action.error.message;
+      })
+      .addCase(deleteProduct.pending, (state) => {
+        state.mutationStatus = "loading";
+        state.mutationError = null;
+      })
+      .addCase(deleteProduct.fulfilled, (state, action) => {
+        const product = action.payload;
+        state.mutationStatus = "succeeded";
+        state.items = state.items.filter((item) => item._id !== product._id);
+        delete state.byMongoId[product._id];
+        delete state.details[product._id];
+      })
+      .addCase(deleteProduct.rejected, (state, action) => {
+        state.mutationStatus = "failed";
+        state.mutationError = action.payload || action.error.message;
       })
       .addCase(fetchUsdToInrRate.pending, (state) => {
         state.exchangeRateStatus = "loading";
@@ -136,6 +281,4 @@ const productSlice = createSlice({
   },
 });
 
-export const { addProduct, updateProduct, deleteProduct } =
-  productSlice.actions;
 export default productSlice.reducer;

@@ -1,0 +1,27 @@
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import { env } from './config/env.js';
+import errorHandler from './middleware/errorHandler.js';
+import notFound from './middleware/notFound.js';
+import { uploadsDirectory } from './middleware/uploadProductImage.js';
+import apiRouter from './routes/index.js';
+
+const app = express();
+
+app.disable('x-powered-by');
+app.use(helmet({
+    crossOriginResourcePolicy: false
+  }));
+app.use(cors({ origin: env.clientOrigins }));
+app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
+app.use(express.json({ limit: '10kb' }));
+app.use(express.urlencoded({ extended: false, limit: '10kb' }));
+
+app.use('/uploads', express.static(uploadsDirectory));
+app.use('/api/v1', apiRouter);
+app.use(notFound);
+app.use(errorHandler);
+
+export default app;
