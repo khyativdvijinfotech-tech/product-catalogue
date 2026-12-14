@@ -4,7 +4,12 @@ import { useTheme } from "./ThemeContext";
 import { getApiAssetUrl } from "./api/apiClient";
 import ThemeToggle from "./ThemeToggle";
 import LoginPage from "./features/auth/LoginPage";
+import RegisterPage from "./features/auth/RegisterPage";
 import ProtectedRoute from "./features/auth/ProtectedRoute";
+import CreateAdminPage from "./features/admin/CreateAdminPage";
+import AdminOrders from "./features/orders/AdminOrders";
+import MyOrders from "./features/orders/MyOrders";
+import { createOrderRequest } from "./features/orders/ordersApi";
 import ProductDetails from "./features/products/ProductDetails";
 import ProductList from "./features/products/ProductList";
 import { getProductThumbnail } from "./features/products/productsApi";
@@ -62,6 +67,7 @@ function App() {
     (state) => state.auth.isAuthenticated,
   );
   const user = useSelector((state) => state.auth.user);
+  const isAdmin = user?.role === "admin";
   const cachedProducts = useSelector((state) => state.products.byMongoId);
   const products = useMemo(
     () => Object.values(cachedProducts),
@@ -85,12 +91,23 @@ function App() {
   const [isAdminPage, setIsAdminPage] = useState(
     () => window.location.hash === "#admin",
   );
+  const [isCreateAdminPage, setIsCreateAdminPage] = useState(
+    () => window.location.hash === "#create-admin",
+  );
+  const [isMyOrdersPage, setIsMyOrdersPage] = useState(
+    () => window.location.hash === "#my-orders",
+  );
   const [isLoginPage, setIsLoginPage] = useState(
     () => window.location.hash === "#login",
+  );
+  const [isRegisterPage, setIsRegisterPage] = useState(
+    () => window.location.hash === "#register",
   );
   const [productDetailId, setProductDetailId] = useState(() =>
     getProductIdFromHash(window.location.hash),
   );
+  const [checkoutStatus, setCheckoutStatus] = useState("idle");
+  const [checkoutError, setCheckoutError] = useState("");
   const productsById = new Map(products.map((product) => [product.id, product]));
 
   useEffect(() => {
@@ -103,7 +120,10 @@ function App() {
       setIsCartPage(window.location.hash === "#cart");
       setIsWishlistPage(window.location.hash === "#wishlist");
       setIsAdminPage(window.location.hash === "#admin");
+      setIsCreateAdminPage(window.location.hash === "#create-admin");
+      setIsMyOrdersPage(window.location.hash === "#my-orders");
       setIsLoginPage(window.location.hash === "#login");
+      setIsRegisterPage(window.location.hash === "#register");
       setProductDetailId(getProductIdFromHash(window.location.hash));
     };
     window.addEventListener("hashchange", syncPageWithHash);
@@ -119,6 +139,15 @@ function App() {
     }
   }, [cart]);
 
+  useEffect(() => {
+    if (
+      isAdmin &&
+      (isCartPage || isWishlistPage || isMyOrdersPage)
+    ) {
+      window.location.hash = "#admin";
+    }
+  }, [isAdmin, isCartPage, isWishlistPage, isMyOrdersPage]);
+
   const openCart = () => {
     window.location.hash = "#cart";
   };
@@ -131,8 +160,20 @@ function App() {
     window.location.hash = "#login";
   };
 
+  const openRegister = () => {
+    window.location.hash = "#register";
+  };
+
   const openAdmin = () => {
     window.location.hash = "#admin";
+  };
+
+  const openCreateAdmin = () => {
+    window.location.hash = "#create-admin";
+  };
+
+  const openMyOrders = () => {
+    window.location.hash = "#my-orders";
   };
 
   const openProductDetails = (productId) => {
@@ -171,6 +212,32 @@ function App() {
     setCart((currentCart) => currentCart.filter((item) => item.id !== productId));
   };
 
+  const checkout = async () => {
+    setCheckoutStatus("loading");
+    setCheckoutError("");
+
+    const products = visibleCart.map((item) => {
+      const product = productsById.get(item.id);
+      return {
+        productId: product._id,
+        quantity: item.quantity,
+      };
+    });
+
+    try {
+      await createOrderRequest(products);
+      setCart([]);
+      setCheckoutStatus("succeeded");
+    } catch (error) {
+      setCheckoutError(
+        error?.response?.data?.message ||
+          error?.message ||
+          "Unable to place your order.",
+      );
+      setCheckoutStatus("failed");
+    }
+  };
+
   const visibleCart =
     productsStatus === "succeeded"
       ? cart.filter((item) => productsById.has(item.id))
@@ -200,7 +267,13 @@ function App() {
     <div className={`container ${theme}-theme`}>
       <header className="mb-8 grid grid-cols-1 items-center gap-3 md:grid-cols-[1fr_auto_1fr]">
         <h1 className="m-0 text-2xl font-bold md:col-start-2 md:row-start-1 md:text-3xl">
-          {isLoginPage
+          {isRegisterPage
+            ? "Create Account"
+            : isCreateAdminPage
+              ? "Create Admin"
+            : isMyOrdersPage
+              ? "My Orders"
+            : isLoginPage
             ? "Sign In"
             : isAdminPage
               ? "Admin Dashboard"
@@ -230,7 +303,7 @@ function App() {
               </button>
             </>
           ) : (
-            !isLoginPage && (
+            !isLoginPage && !isRegisterPage && (
               <button
                 type="button"
                 className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
@@ -240,7 +313,25 @@ function App() {
               </button>
             )
           )}
-          {isAuthenticated && user?.role === "admin" && !isAdminPage && (
+          {!isAuthenticated && isLoginPage && (
+            <button
+              type="button"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              onClick={openRegister}
+            >
+              Create account
+            </button>
+          )}
+          {!isAuthenticated && isRegisterPage && (
+            <button
+              type="button"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              onClick={openLogin}
+            >
+              Sign in
+            </button>
+          )}
+          {isAuthenticated && isAdmin && !isAdminPage && (
             <button
               type="button"
               className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
@@ -249,7 +340,31 @@ function App() {
               Admin Dashboard
             </button>
           )}
-          {!isCartPage && !isLoginPage && (
+          {isAuthenticated && isAdmin && isAdminPage && (
+            <button
+              type="button"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              onClick={openCreateAdmin}
+            >
+              Create Admin
+            </button>
+          )}
+          {!isAdmin &&
+            isAuthenticated &&
+            !isMyOrdersPage && (
+            <button
+              type="button"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              onClick={openMyOrders}
+            >
+              My Orders
+            </button>
+          )}
+          {!isAdmin &&
+            !isCartPage &&
+            !isLoginPage &&
+            !isRegisterPage &&
+            !isMyOrdersPage && (
             <button
               type="button"
               className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
@@ -258,7 +373,11 @@ function App() {
               Cart ({cartItemCount})
             </button>
           )}
-          {!isWishlistPage && !isLoginPage && (
+          {!isAdmin &&
+            !isWishlistPage &&
+            !isLoginPage &&
+            !isRegisterPage &&
+            !isMyOrdersPage && (
             <button
               type="button"
               className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
@@ -267,10 +386,13 @@ function App() {
               Wishlist ({wishlistIds.length})
             </button>
           )}
-          {(isCartPage ||
+          {!isAdmin &&
+            (isCartPage ||
             isWishlistPage ||
             isAdminPage ||
             isLoginPage ||
+            isRegisterPage ||
+            isMyOrdersPage ||
             productDetailId) && (
             <button
               type="button"
@@ -282,12 +404,23 @@ function App() {
           )}
         </div>
       </header>
-      {isLoginPage ? (
-        <LoginPage onLoginSuccess={openCatalogue} />
+      {isAdmin && (isCartPage || isWishlistPage || isMyOrdersPage) ? null :
+      isCreateAdminPage ? (
+        <ProtectedRoute requiredRole="admin">
+          <CreateAdminPage />
+        </ProtectedRoute>
+      ) : isRegisterPage ? (
+        <RegisterPage onOpenLogin={openLogin} />
+      ) : isLoginPage ? (
+        <LoginPage
+          onLoginSuccess={openCatalogue}
+          onOpenRegister={openRegister}
+        />
       ) : isAdminPage ? (
         <ProtectedRoute requiredRole="admin">
           <section className="admin-dashboard">
             <p>Manage catalogue products stored by the backend.</p>
+            <AdminOrders />
             <ProductList
               onAddToCart={addToCart}
               onOpenProduct={openProductDetails}
@@ -295,11 +428,16 @@ function App() {
             />
           </section>
         </ProtectedRoute>
+      ) : isMyOrdersPage ? (
+        <ProtectedRoute requiredRole="user">
+          <MyOrders />
+        </ProtectedRoute>
       ) : productDetailId ? (
         <ProductDetails
           productId={productDetailId}
           onBack={openCatalogue}
           onAddToCart={addToCart}
+          isAdmin={isAdmin}
         />
       ) : isWishlistPage ? (
         <ProtectedRoute>
@@ -446,6 +584,23 @@ function App() {
                 <p className="cart-total">
                   Total: {formatPrice(cartTotal, exchangeRate)}
                 </p>
+                {checkoutError && (
+                  <p className="login-error" role="alert">
+                    {checkoutError}
+                  </p>
+                )}
+                {checkoutStatus === "succeeded" && (
+                  <p role="status">Order placed successfully.</p>
+                )}
+                <button
+                  type="button"
+                  disabled={checkoutStatus === "loading"}
+                  onClick={checkout}
+                >
+                  {checkoutStatus === "loading"
+                    ? "Processing..."
+                    : "Checkout"}
+                </button>
               </>
             )}
           </section>

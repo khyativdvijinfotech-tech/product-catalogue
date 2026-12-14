@@ -8,13 +8,14 @@ import {
 } from '../controllers/orderController.js';
 import authenticateToken from '../middleware/authenticateToken.js';
 import requireAdmin from '../middleware/requireAdmin.js';
+import requireUser from '../middleware/requireUser.js';
 
 const router = Router();
 
 router.use(authenticateToken);
 
-router.post('/', createOrder);
-router.get('/my', getMyOrders);
+router.post('/', requireUser, createOrder);
+router.get('/my', requireUser, getMyOrders);
 router.get('/', requireAdmin, getAllOrders);
 router.get('/:id', getOrderById);
 router.patch('/:id/status', requireAdmin, updateOrderStatus);

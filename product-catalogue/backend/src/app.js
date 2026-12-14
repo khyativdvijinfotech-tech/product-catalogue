@@ -6,6 +6,8 @@ import { env } from './config/env.js';
 import errorHandler from './middleware/errorHandler.js';
 import notFound from './middleware/notFound.js';
 import { uploadsDirectory } from './middleware/uploadProductImage.js';
+import adminRoutes from './routes/adminRoutes.js';
+import authRoutes from './routes/authRoutes.js';
 import apiRouter from './routes/index.js';
 
 const app = express();
@@ -21,6 +23,8 @@ app.use(express.urlencoded({ extended: false, limit: '10kb' }));
 
 app.use('/uploads', express.static(uploadsDirectory));
 app.use('/api/v1', apiRouter);
+app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
 app.use(notFound);
 app.use(errorHandler);
 

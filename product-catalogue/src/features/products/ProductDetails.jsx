@@ -14,7 +14,7 @@ function formatPrice(price) {
   }).format(price);
 }
 
-function ProductDetails({ productId, onBack, onAddToCart }) {
+function ProductDetails({ productId, onBack, onAddToCart, isAdmin = false }) {
   const dispatch = useDispatch();
   const detail = useSelector((state) => state.products.details[productId]);
 
@@ -96,9 +96,11 @@ function ProductDetails({ productId, onBack, onAddToCart }) {
             <dd>{product._id}</dd>
           </div>
         </dl>
-        <button type="button" onClick={() => onAddToCart(product.id)}>
-          Add to Cart
-        </button>
+        {!isAdmin && (
+          <button type="button" onClick={() => onAddToCart(product.id)}>
+            Add to Cart
+          </button>
+        )}
       </div>
     </article>
   );

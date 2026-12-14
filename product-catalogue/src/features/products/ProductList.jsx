@@ -819,24 +819,28 @@ function ProductList({ onAddToCart, onOpenProduct, isAdmin = false }) {
                     >
                       Details
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onAddToCart(product.id)}
-                    >
-                      Add to Cart
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={
-                        isInWishlist
-                          ? `Remove ${product.title} from wishlist`
-                          : `Add ${product.title} to wishlist`
-                      }
-                      aria-pressed={isInWishlist}
-                      onClick={() => dispatch(toggleWishlist(product.id))}
-                    >
-                      {isInWishlist ? "♥" : "♡"}
-                    </button>
+                    {!isAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onAddToCart(product.id)}
+                        >
+                          Add to Cart
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={
+                            isInWishlist
+                              ? `Remove ${product.title} from wishlist`
+                              : `Add ${product.title} to wishlist`
+                          }
+                          aria-pressed={isInWishlist}
+                          onClick={() => dispatch(toggleWishlist(product.id))}
+                        >
+                          {isInWishlist ? "♥" : "♡"}
+                        </button>
+                      </>
+                    )}
                     {isAdmin && (
                       <>
                         <button

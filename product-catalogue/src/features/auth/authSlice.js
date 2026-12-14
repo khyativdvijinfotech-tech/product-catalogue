@@ -1,6 +1,6 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { isAxiosError } from "axios";
-import { loginRequest } from "./authApi";
+import { loginRequest, registerRequest } from "./authApi";
 import { tokenStorageKey, userStorageKey } from "./authStorage";
 
 export { tokenStorageKey, userStorageKey };
@@ -56,12 +56,44 @@ export const login = createAsyncThunk(
   },
 );
 
+export const register = createAsyncThunk(
+  "auth/register",
+  async (registration, { rejectWithValue }) => {
+    try {
+      const response = await registerRequest(registration);
+      const user = response?.data?.user;
+
+      if (
+        typeof user?.email !== "string" ||
+        !["admin", "user"].includes(user.role)
+      ) {
+        return rejectWithValue(
+          "The registration response was not in the expected format.",
+        );
+      }
+
+      return user;
+    } catch (error) {
+      const message = isAxiosError(error)
+        ? error.response?.data?.message
+        : null;
+      return rejectWithValue(
+        typeof message === "string"
+          ? message
+          : "Unable to create your account. Try again.",
+      );
+    }
+  },
+);
+
 const authSlice = createSlice({
   name: "auth",
   initialState: {
     ...loadStoredAuth(),
     status: "idle",
     error: null,
+    registrationStatus: "idle",
+    registrationError: null,
   },
   reducers: {
     logout(state) {
@@ -70,6 +102,8 @@ const authSlice = createSlice({
       state.isAuthenticated = false;
       state.status = "idle";
       state.error = null;
+      state.registrationStatus = "idle";
+      state.registrationError = null;
     },
   },
   extraReducers(builder) {
@@ -88,6 +122,19 @@ const authSlice = createSlice({
       .addCase(login.rejected, (state, action) => {
         state.status = "failed";
         state.error = action.payload || action.error.message;
+      })
+      .addCase(register.pending, (state) => {
+        state.registrationStatus = "loading";
+        state.registrationError = null;
+      })
+      .addCase(register.fulfilled, (state) => {
+        state.registrationStatus = "succeeded";
+        state.registrationError = null;
+      })
+      .addCase(register.rejected, (state, action) => {
+        state.registrationStatus = "failed";
+        state.registrationError =
+          action.payload || action.error.message;
       });
   },
 });

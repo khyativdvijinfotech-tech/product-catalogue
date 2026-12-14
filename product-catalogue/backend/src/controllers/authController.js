@@ -2,47 +2,16 @@ import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import ApiError from '../utils/ApiError.js';
 import generateToken from '../utils/generateToken.js';
+import { validateRegistrationInput } from '../validation/authValidation.js';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const bcryptSaltRounds = 12;
 const bcryptMaxBytes = 72;
 
 export async function registerUser(req, res) {
-  const { name, email, password } = req.body ?? {};
+  const { name, email, password } = validateRegistrationInput(req.body);
 
-  if (
-    typeof name !== 'string' ||
-    typeof email !== 'string' ||
-    typeof password !== 'string'
-  ) {
-    throw new ApiError(400, 'Name, email, and password are required.');
-  }
-
-  const normalizedName = name.trim();
-  const normalizedEmail = email.trim().toLowerCase();
-
-  if (normalizedName.length < 2 || normalizedName.length > 80) {
-    throw new ApiError(400, 'Name must be between 2 and 80 characters.');
-  }
-
-  if (
-    normalizedEmail.length > 254 ||
-    !emailPattern.test(normalizedEmail)
-  ) {
-    throw new ApiError(400, 'Please provide a valid email address.');
-  }
-
-  if (
-    password.length < 8 ||
-    Buffer.byteLength(password, 'utf8') > bcryptMaxBytes
-  ) {
-    throw new ApiError(
-      400,
-      'Password must be at least 8 characters and no more than 72 UTF-8 bytes.'
-    );
-  }
-
-  const existingUser = await User.findOne({ email: normalizedEmail });
+  const existingUser = await User.findOne({ email });
 
   if (existingUser) {
     throw new ApiError(409, 'An account with this email already exists.');
@@ -53,9 +22,10 @@ export async function registerUser(req, res) {
 
   try {
     user = await User.create({
-      name: normalizedName,
-      email: normalizedEmail,
-      password: hashedPassword
+      name,
+      email,
+      password: hashedPassword,
+      role: 'user'
     });
   } catch (error) {
     if (error?.code === 11000) {
