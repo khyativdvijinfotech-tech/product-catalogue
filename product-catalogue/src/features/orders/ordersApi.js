@@ -1,7 +1,14 @@
 import apiClient from "../../api/apiClient";
 
-export async function createOrderRequest(products) {
-  const response = await apiClient.post("/orders", { products });
+export async function createCheckoutSessionRequest(products) {
+  const response = await apiClient.post("/checkout/session", { products });
+  return response.data;
+}
+
+export async function completeCheckoutSessionRequest(sessionId) {
+  const response = await apiClient.post(
+    `/checkout/session/${encodeURIComponent(sessionId)}/complete`,
+  );
   return response.data;
 }
 
@@ -12,6 +19,11 @@ export async function fetchMyOrdersRequest() {
 
 export async function fetchAllOrdersRequest() {
   const response = await apiClient.get("/orders");
+  return response.data;
+}
+
+export async function fetchPaymentHistoryByUserRequest() {
+  const response = await apiClient.get("/orders/payments/by-user");
   return response.data;
 }
 

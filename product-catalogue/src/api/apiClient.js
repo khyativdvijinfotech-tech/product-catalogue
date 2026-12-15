@@ -6,7 +6,6 @@ export const apiBaseUrl =
 
 export const API_ENDPOINTS = {
   products: "/products",
-  exchangeRate: "https://api.exchangerate-api.com/v4/latest/USD",
 };
 
 const apiClient = axios.create({

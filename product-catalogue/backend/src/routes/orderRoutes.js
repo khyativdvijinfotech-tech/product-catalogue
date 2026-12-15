@@ -4,6 +4,7 @@ import {
   getAllOrders,
   getMyOrders,
   getOrderById,
+  getPaymentHistoryByUser,
   updateOrderStatus
 } from '../controllers/orderController.js';
 import authenticateToken from '../middleware/authenticateToken.js';
@@ -17,6 +18,7 @@ router.use(authenticateToken);
 router.post('/', requireUser, createOrder);
 router.get('/my', requireUser, getMyOrders);
 router.get('/', requireAdmin, getAllOrders);
+router.get('/payments/by-user', requireAdmin, getPaymentHistoryByUser);
 router.get('/:id', getOrderById);
 router.patch('/:id/status', requireAdmin, updateOrderStatus);
 

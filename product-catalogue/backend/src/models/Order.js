@@ -51,6 +51,26 @@ const orderSchema = new mongoose.Schema(
       required: true,
       min: 0.01
     },
+    stripeSessionId: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['pending', 'paid', 'failed'],
+      default: 'pending'
+    },
+    amountPaid: {
+      type: Number,
+      min: 0.01
+    },
+    currency: {
+      type: String,
+      trim: true,
+      lowercase: true
+    },
     status: {
       type: String,
       enum: ['pending', 'processing', 'shipped', 'delivered', 'cancelled'],

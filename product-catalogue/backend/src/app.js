@@ -9,6 +9,7 @@ import { uploadsDirectory } from './middleware/uploadProductImage.js';
 import adminRoutes from './routes/adminRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import apiRouter from './routes/index.js';
+import checkoutWebhookRoutes from './routes/checkoutWebhookRoutes.js';
 
 const app = express();
 
@@ -18,6 +19,11 @@ app.use(helmet({
   }));
 app.use(cors({ origin: env.clientOrigins }));
 app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
+app.use(
+  '/api/v1/checkout/webhook',
+  express.raw({ type: 'application/json', limit: '100kb' }),
+  checkoutWebhookRoutes
+);
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: false, limit: '10kb' }));
 

@@ -56,6 +56,8 @@ CLIENT_ORIGINS=http://localhost:5173
 MONGODB_URI=mongodb://127.0.0.1:27017/product_catalogue
 JWT_SECRET=replace-this-with-a-random-secret-of-at-least-32-bytes
 JWT_EXPIRES_IN=1h
+STRIPE_SECRET_KEY=sk_test_replace-with-your-test-secret-key
+STRIPE_WEBHOOK_SECRET=
 ```
 
 - `PORT` is the HTTP port used by the server.
@@ -69,6 +71,11 @@ JWT_EXPIRES_IN=1h
   least 32 bytes of entropy; the example is only a placeholder.
 - `JWT_EXPIRES_IN` controls token lifetime using `jsonwebtoken` duration
   syntax, such as `1h`.
+- `STRIPE_SECRET_KEY` must be a Stripe test-mode secret key beginning with
+  `sk_test_`. Live-mode keys are rejected by the backend configuration.
+- `STRIPE_WEBHOOK_SECRET` is optional in local development and required in
+  production. It is the signing secret for the checkout webhook endpoint.
+  Use the value shown by Stripe CLI or your Stripe webhook endpoint settings.
 
 ### What the config code does
 

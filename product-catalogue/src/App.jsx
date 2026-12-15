@@ -8,8 +8,11 @@ import RegisterPage from "./features/auth/RegisterPage";
 import ProtectedRoute from "./features/auth/ProtectedRoute";
 import CreateAdminPage from "./features/admin/CreateAdminPage";
 import AdminOrders from "./features/orders/AdminOrders";
+import AdminPaymentHistory from "./features/orders/AdminPaymentHistory";
+import CheckoutCancelPage from "./features/orders/CheckoutCancelPage";
+import CheckoutSuccessPage from "./features/orders/CheckoutSuccessPage";
 import MyOrders from "./features/orders/MyOrders";
-import { createOrderRequest } from "./features/orders/ordersApi";
+import { createCheckoutSessionRequest } from "./features/orders/ordersApi";
 import ProductDetails from "./features/products/ProductDetails";
 import ProductList from "./features/products/ProductList";
 import { getProductThumbnail } from "./features/products/productsApi";
@@ -25,6 +28,10 @@ import { formatPrice } from "./utils/formatPrice";
 import "./App.css";
 
 const cartStorageKey = "product-catalogue-api-cart";
+
+function isHashRoute(hash, route) {
+  return hash === route || hash.startsWith(`${route}?`);
+}
 
 function loadCart() {
   try {
@@ -103,6 +110,12 @@ function App() {
   const [isRegisterPage, setIsRegisterPage] = useState(
     () => window.location.hash === "#register",
   );
+  const [isCheckoutSuccessPage, setIsCheckoutSuccessPage] = useState(() =>
+    isHashRoute(window.location.hash, "#checkout-success"),
+  );
+  const [isCheckoutCancelPage, setIsCheckoutCancelPage] = useState(() =>
+    isHashRoute(window.location.hash, "#checkout-cancel"),
+  );
   const [productDetailId, setProductDetailId] = useState(() =>
     getProductIdFromHash(window.location.hash),
   );
@@ -124,6 +137,12 @@ function App() {
       setIsMyOrdersPage(window.location.hash === "#my-orders");
       setIsLoginPage(window.location.hash === "#login");
       setIsRegisterPage(window.location.hash === "#register");
+      setIsCheckoutSuccessPage(
+        isHashRoute(window.location.hash, "#checkout-success"),
+      );
+      setIsCheckoutCancelPage(
+        isHashRoute(window.location.hash, "#checkout-cancel"),
+      );
       setProductDetailId(getProductIdFromHash(window.location.hash));
     };
     window.addEventListener("hashchange", syncPageWithHash);
@@ -225,14 +244,19 @@ function App() {
     });
 
     try {
-      await createOrderRequest(products);
-      setCart([]);
-      setCheckoutStatus("succeeded");
+      const response = await createCheckoutSessionRequest(products);
+      const sessionUrl = response?.data?.sessionUrl;
+
+      if (typeof sessionUrl !== "string" || sessionUrl === "") {
+        throw new Error("Stripe did not return a Checkout Session URL.");
+      }
+
+      window.location.assign(sessionUrl);
     } catch (error) {
       setCheckoutError(
         error?.response?.data?.message ||
           error?.message ||
-          "Unable to place your order.",
+          "Unable to start Stripe Checkout.",
       );
       setCheckoutStatus("failed");
     }
@@ -269,6 +293,10 @@ function App() {
         <h1 className="m-0 text-2xl font-bold md:col-start-2 md:row-start-1 md:text-3xl">
           {isRegisterPage
             ? "Create Account"
+            : isCheckoutSuccessPage
+              ? "Payment Successful"
+            : isCheckoutCancelPage
+              ? "Checkout Cancelled"
             : isCreateAdminPage
               ? "Create Admin"
             : isMyOrdersPage
@@ -364,6 +392,8 @@ function App() {
             !isCartPage &&
             !isLoginPage &&
             !isRegisterPage &&
+            !isCheckoutSuccessPage &&
+            !isCheckoutCancelPage &&
             !isMyOrdersPage && (
             <button
               type="button"
@@ -392,6 +422,8 @@ function App() {
             isAdminPage ||
             isLoginPage ||
             isRegisterPage ||
+            isCheckoutSuccessPage ||
+            isCheckoutCancelPage ||
             isMyOrdersPage ||
             productDetailId) && (
             <button
@@ -420,6 +452,7 @@ function App() {
         <ProtectedRoute requiredRole="admin">
           <section className="admin-dashboard">
             <p>Manage catalogue products stored by the backend.</p>
+            <AdminPaymentHistory />
             <AdminOrders />
             <ProductList
               onAddToCart={addToCart}
@@ -432,6 +465,10 @@ function App() {
         <ProtectedRoute requiredRole="user">
           <MyOrders />
         </ProtectedRoute>
+      ) : isCheckoutSuccessPage ? (
+        <CheckoutSuccessPage onContinueShopping={openCatalogue} />
+      ) : isCheckoutCancelPage ? (
+        <CheckoutCancelPage onContinueShopping={openCatalogue} />
       ) : productDetailId ? (
         <ProductDetails
           productId={productDetailId}
@@ -589,17 +626,14 @@ function App() {
                     {checkoutError}
                   </p>
                 )}
-                {checkoutStatus === "succeeded" && (
-                  <p role="status">Order placed successfully.</p>
-                )}
                 <button
                   type="button"
                   disabled={checkoutStatus === "loading"}
                   onClick={checkout}
                 >
                   {checkoutStatus === "loading"
-                    ? "Processing..."
-                    : "Checkout"}
+                    ? "Redirecting..."
+                    : "Proceed to Checkout"}
                 </button>
               </>
             )}
