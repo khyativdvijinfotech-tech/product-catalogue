@@ -1,18 +1,12 @@
 import { useEffect, useState } from "react";
 import { fetchMyOrdersRequest } from "./ordersApi";
+import { formatPrice } from "../../utils/formatPrice";
 
 function formatDate(value) {
   return new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
-}
-
-function formatCurrency(value) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(value);
 }
 
 function MyOrders() {
@@ -78,13 +72,38 @@ function MyOrders() {
               <h3>Order {order._id}</h3>
               <p>Placed: {formatDate(order.createdAt)}</p>
               <p>Status: {order.status}</p>
-              <p>Total: {formatCurrency(order.totalAmount)}</p>
+              <p>Total: {formatPrice(order.totalAmount)}</p>
+              {[
+                order.refundStatus,
+                order.refundedAmount,
+                order.refundDate,
+                order.refundId,
+              ].some(
+                (value) =>
+                  value !== null && value !== undefined && value !== "",
+              ) && (
+                <div className="mt-4 border-t border-[var(--border-color)] pt-4">
+                  <h4 className="font-semibold">Refund Information</h4>
+                  {order.refundStatus != null && order.refundStatus !== "" && (
+                    <p>Refund Status: {order.refundStatus}</p>
+                  )}
+                  {order.refundedAmount != null && (
+                    <p>
+                      Refunded Amount:{" "}
+                      {formatPrice(order.refundedAmount)}
+                    </p>
+                  )}
+                  {order.refundDate != null && order.refundDate !== "" && (
+                    <p>Refund Date: {formatDate(order.refundDate)}</p>
+                  )}
+                </div>
+              )}
               <h4 className="mt-4 font-semibold">Products</h4>
               <ul>
                 {order.products.map((item, index) => (
                   <li key={`${item.product}-${index}`}>
                     {item.title} × {item.quantity} —{" "}
-                    {formatCurrency(item.unitPrice * item.quantity)}
+                    {formatPrice(item.unitPrice * item.quantity)}
                   </li>
                 ))}
               </ul>

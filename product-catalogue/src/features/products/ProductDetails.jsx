@@ -6,13 +6,7 @@ import {
   getProductThumbnail,
   getVisibleProductImages,
 } from "./productsApi";
-
-function formatPrice(price) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(price);
-}
+import { formatPrice } from "../../utils/formatPrice";
 
 function ProductDetails({ productId, onBack, onAddToCart, isAdmin = false }) {
   const dispatch = useDispatch();

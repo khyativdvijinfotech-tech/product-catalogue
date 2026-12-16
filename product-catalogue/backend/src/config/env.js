@@ -57,5 +57,8 @@ export const env = Object.freeze({
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN?.trim() || '1h',
   stripeSecretKey,
-  stripeWebhookSecret
+  stripeWebhookSecret,
+  cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME?.trim(),
+  cloudinaryApiKey: process.env.CLOUDINARY_API_KEY?.trim(),
+  cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET?.trim()
 });

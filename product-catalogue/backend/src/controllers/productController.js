@@ -9,6 +9,10 @@ import {
   MAX_PRODUCT_IMAGES,
   uploadsDirectory
 } from '../middleware/uploadProductImage.js';
+import {
+  deleteCloudinaryImages,
+  uploadProductImages
+} from '../services/productImageStorage.js';
 import ApiError from '../utils/ApiError.js';
 
 const productFields = [
@@ -29,10 +33,6 @@ const requiredProductFields = ['id', 'title', 'price', 'category'];
 const imagePathPattern =
   /^(?:https?:\/\/\S+|\/uploads\/[^/]+\.(?:jpe?g|png|webp))$/i;
 
-function getUploadedImagePaths(files) {
-  return (files ?? []).map((file) => `/uploads/${file.filename}`);
-}
-
 async function deleteStoredImage(imagePath) {
   if (
     typeof imagePath !== 'string' ||
@@ -51,6 +51,7 @@ async function deleteStoredImage(imagePath) {
 }
 
 async function deleteStoredImages(imagePaths) {
+  await deleteCloudinaryImages(imagePaths);
   await Promise.all(
     [...new Set(imagePaths ?? [])].map((imagePath) =>
       deleteStoredImage(imagePath)
@@ -584,28 +585,32 @@ export async function getProductById(req, res) {
 }
 
 export async function createProduct(req, res) {
+  let uploadedImages = [];
+  let productSaved = false;
+
   try {
     const productInput = getProductInput(req.body, {
       multipart: req.is('multipart/form-data')
     });
-    const uploadedImages = getUploadedImagePaths(req.productImageFiles);
     const bodyImages = productInput.images ?? [];
-    productInput.images = [...bodyImages, ...uploadedImages];
+    const uploadCount = req.productImageFiles?.length ?? 0;
 
-    if (productInput.images.length < 1) {
+    if (bodyImages.length + uploadCount < 1) {
       throw new ApiError(
         400,
         'At least one product image is required.'
       );
     }
 
-    if (productInput.images.length > MAX_PRODUCT_IMAGES) {
+    if (bodyImages.length + uploadCount > MAX_PRODUCT_IMAGES) {
       throw new ApiError(
         400,
         `A product can have at most ${MAX_PRODUCT_IMAGES} images.`
       );
     }
 
+    uploadedImages = await uploadProductImages(req.productImageFiles);
+    productInput.images = [...bodyImages, ...uploadedImages];
     const requestedVisibility = productInput.image_visibility;
     productInput.image_visibility =
       requestedVisibility ??
@@ -631,20 +636,24 @@ export async function createProduct(req, res) {
     delete productInput.thumbnail_index;
 
     const product = await Product.create(productInput);
+    productSaved = true;
 
     res.status(201).json({
       status: 'success',
       data: { product: normalizeProductForResponse(product) }
     });
   } catch (error) {
-    await deleteStoredImages(
-      getUploadedImagePaths(req.productImageFiles)
-    );
+    if (!productSaved) {
+      await deleteCloudinaryImages(uploadedImages);
+    }
     throw normalizeProductError(error);
   }
 }
 
 export async function updateProduct(req, res) {
+  let uploadedImages = [];
+  let productSaved = false;
+
   try {
     validateProductObjectId(req.params.id);
 
@@ -662,7 +671,23 @@ export async function updateProduct(req, res) {
     const existingImages = getProductImages(existingProduct);
     const retainedImages =
       productInput.existing_images ?? productInput.images ?? existingImages;
-    const uploadedImages = getUploadedImagePaths(req.productImageFiles);
+    const uploadCount = req.productImageFiles?.length ?? 0;
+
+    if (retainedImages.length + uploadCount < 1) {
+      throw new ApiError(
+        400,
+        'A product must have at least one image.'
+      );
+    }
+
+    if (retainedImages.length + uploadCount > MAX_PRODUCT_IMAGES) {
+      throw new ApiError(
+        400,
+        `A product can have at most ${MAX_PRODUCT_IMAGES} images.`
+      );
+    }
+
+    uploadedImages = await uploadProductImages(req.productImageFiles);
     productInput.images = [...retainedImages, ...uploadedImages];
     productInput.image_visibility = getImageVisibilityForUpdate(
       existingProduct,
@@ -670,20 +695,6 @@ export async function updateProduct(req, res) {
       uploadedImages,
       productInput.image_visibility
     );
-
-    if (productInput.images.length < 1) {
-      throw new ApiError(
-        400,
-        'A product must have at least one image.'
-      );
-    }
-
-    if (productInput.images.length > MAX_PRODUCT_IMAGES) {
-      throw new ApiError(
-        400,
-        `A product can have at most ${MAX_PRODUCT_IMAGES} images.`
-      );
-    }
 
     productInput.thumbnail = resolveThumbnail(
       productInput.images,
@@ -703,6 +714,7 @@ export async function updateProduct(req, res) {
     if (!product) {
       throw new ApiError(404, 'Product not found.');
     }
+    productSaved = true;
 
     await deleteStoredImages(
       existingImages.filter(
@@ -715,9 +727,9 @@ export async function updateProduct(req, res) {
       data: { product: normalizeProductForResponse(product) }
     });
   } catch (error) {
-    await deleteStoredImages(
-      getUploadedImagePaths(req.productImageFiles)
-    );
+    if (!productSaved) {
+      await deleteCloudinaryImages(uploadedImages);
+    }
     throw normalizeProductError(error);
   }
 }

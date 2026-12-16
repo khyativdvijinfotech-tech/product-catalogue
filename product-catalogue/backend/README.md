@@ -58,6 +58,9 @@ JWT_SECRET=replace-this-with-a-random-secret-of-at-least-32-bytes
 JWT_EXPIRES_IN=1h
 STRIPE_SECRET_KEY=sk_test_replace-with-your-test-secret-key
 STRIPE_WEBHOOK_SECRET=
+CLOUDINARY_CLOUD_NAME=your-cloud-name
+CLOUDINARY_API_KEY=your-api-key
+CLOUDINARY_API_SECRET=your-api-secret
 ```
 
 - `PORT` is the HTTP port used by the server.
@@ -76,6 +79,10 @@ STRIPE_WEBHOOK_SECRET=
 - `STRIPE_WEBHOOK_SECRET` is optional in local development and required in
   production. It is the signing secret for the checkout webhook endpoint.
   Use the value shown by Stripe CLI or your Stripe webhook endpoint settings.
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and
+  `CLOUDINARY_API_SECRET` configure product image storage. They are required
+  when uploading product image files and should be provided through the local
+  `.env` or the deployment environment, never committed.
 
 ### What the config code does
 
@@ -368,10 +375,11 @@ numeric catalogue `id`.
 
 Create and update requests can use `multipart/form-data` with the
 `product_images` file field. Up to 8 JPG, JPEG, PNG, or WEBP files are accepted
-and each file must be 5 MB or smaller. A create request must include at least
-one image. Send `thumbnail_index` to select the featured image by its index in
-the final `images` array. The selected index must be visible. If omitted, the
-first visible image becomes the thumbnail.
+and each file must be 5 MB or smaller. Uploaded files are stored in Cloudinary
+and their secure URLs are saved in the product `images` array. A create request
+must include at least one image. Send `thumbnail_index` to select the featured
+image by its index in the final `images` array. The selected index must be
+visible. If omitted, the first visible image becomes the thumbnail.
 On update, send `existing_images` as a JSON array containing the paths that
 should remain; uploaded files are appended. Omit an existing path to remove it,
 or replace it by omitting it and uploading a new file. If `existing_images` is
@@ -380,11 +388,11 @@ boolean array with one entry per final image. If omitted, existing visibility
 is preserved and newly uploaded images are visible. If a selected thumbnail
 is hidden or removed, the first visible image becomes the thumbnail.
 
-JSON requests can provide `images` as an array of 1–8 URLs or `/uploads/...`
-paths, `image_visibility` as a parallel boolean array, and `thumbnail` as a
-visible path from that array. The legacy `thumbnail` and `product_image`
-fields are also accepted. A standalone `thumbnail` or `product_image` value
-is converted to a one-item `images` array.
+JSON requests can provide `images` as an array of 1–8 URLs or legacy
+`/uploads/...` paths, `image_visibility` as a parallel boolean array, and
+`thumbnail` as a visible path from that array. The legacy `thumbnail` and
+`product_image` fields are also accepted. A standalone `thumbnail` or
+`product_image` value is converted to a one-item `images` array.
 
 Create a product:
 

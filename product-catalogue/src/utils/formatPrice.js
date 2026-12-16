@@ -1,6 +1,6 @@
-export function formatPrice(priceInUsd, usdToInrRate) {
-  return new Intl.NumberFormat("en-IN", {
+export function formatPrice(priceInUsd) {
+  return new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency: "INR",
-  }).format(priceInUsd * usdToInrRate);
+    currency: "USD",
+  }).format(priceInUsd);
 }

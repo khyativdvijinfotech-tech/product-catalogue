@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { fetchPaymentHistoryByUserRequest } from "./ordersApi";
+import {
+  createRefundRequest,
+  fetchPaymentHistoryByUserRequest,
+} from "./ordersApi";
+import { formatPrice } from "../../utils/formatPrice";
 
 function formatDate(value) {
   return new Intl.DateTimeFormat("en-US", {
@@ -8,17 +12,13 @@ function formatDate(value) {
   }).format(new Date(value));
 }
 
-function formatCurrency(value) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(value);
-}
-
 function AdminPaymentHistory() {
   const [paymentHistory, setPaymentHistory] = useState([]);
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
+  const [refundAmounts, setRefundAmounts] = useState({});
+  const [refundActions, setRefundActions] = useState({});
+  const [refundErrors, setRefundErrors] = useState({});
 
   useEffect(() => {
     let isMounted = true;
@@ -57,6 +57,54 @@ function AdminPaymentHistory() {
     };
   }, []);
 
+  const handleRefund = async (orderId, amount) => {
+    setRefundActions((current) => ({ ...current, [orderId]: "loading" }));
+    setRefundErrors((current) => ({ ...current, [orderId]: "" }));
+
+    try {
+      const response = await createRefundRequest(orderId, amount);
+      const refund = response?.data?.refund;
+
+      if (!refund) {
+        throw new Error("The refund response was not in the expected format.");
+      }
+
+      setPaymentHistory((currentHistory) =>
+        currentHistory.map((entry) => ({
+          ...entry,
+          payments: entry.payments.map((payment) =>
+            payment.orderId === orderId
+              ? {
+                  ...payment,
+                  paymentStatus: refund.paymentStatus,
+                  refundId: refund.refundId,
+                  refundedAmount: refund.refundedAmount,
+                  refundStatus: refund.refundStatus,
+                  refundDate: refund.refundDate,
+                }
+              : payment,
+          ),
+        })),
+      );
+      setRefundActions((current) => ({
+        ...current,
+        [orderId]: "succeeded",
+      }));
+    } catch (requestError) {
+      setRefundErrors((current) => ({
+        ...current,
+        [orderId]:
+          requestError?.response?.data?.message ||
+          requestError?.message ||
+          "Unable to create the refund.",
+      }));
+      setRefundActions((current) => ({
+        ...current,
+        [orderId]: "failed",
+      }));
+    }
+  };
+
   return (
     <section
       className="admin-orders"
@@ -90,13 +138,17 @@ function AdminPaymentHistory() {
                     <th className="border-b p-3 text-left">Payment status</th>
                     <th className="border-b p-3 text-left">Order date</th>
                     <th className="border-b p-3 text-left">Stripe session ID</th>
+                    <th className="border-b p-3 text-left">Refunded amount</th>
+                    <th className="border-b p-3 text-left">Refund status</th>
+                    <th className="border-b p-3 text-left">Refund date</th>
+                    <th className="border-b p-3 text-left">Refund action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {payments.map((payment) => (
                     <tr key={payment.orderId}>
                       <td className="border-b p-3">
-                        {formatCurrency(payment.amountPaid)}
+                        {formatPrice(payment.amountPaid)}
                       </td>
                       <td className="border-b p-3">
                         {payment.paymentStatus}
@@ -106,6 +158,74 @@ function AdminPaymentHistory() {
                       </td>
                       <td className="border-b p-3">
                         {payment.stripeSessionId}
+                      </td>
+                      <td className="border-b p-3">
+                        {payment.refundedAmount
+                          ? formatPrice(payment.refundedAmount)
+                          : "-"}
+                      </td>
+                      <td className="border-b p-3">
+                        {payment.refundStatus || "-"}
+                      </td>
+                      <td className="border-b p-3">
+                        {payment.refundDate
+                          ? formatDate(payment.refundDate)
+                          : "-"}
+                      </td>
+                      <td className="border-b p-3">
+                        {payment.paymentStatus === "paid" &&
+                        payment.refundStatus !== "pending" ? (
+                          <div className="grid gap-2">
+                            <button
+                              type="button"
+                              disabled={
+                                refundActions[payment.orderId] === "loading"
+                              }
+                              onClick={() =>
+                                handleRefund(payment.orderId)
+                              }
+                            >
+                              Full refund
+                            </button>
+                            <label>
+                              Partial amount
+                              <input
+                                type="number"
+                                min="0.01"
+                                step="0.01"
+                                value={refundAmounts[payment.orderId] ?? ""}
+                                onChange={(event) =>
+                                  setRefundAmounts((current) => ({
+                                    ...current,
+                                    [payment.orderId]: event.target.value,
+                                  }))
+                                }
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              disabled={
+                                refundActions[payment.orderId] === "loading" ||
+                                !refundAmounts[payment.orderId]
+                              }
+                              onClick={() =>
+                                handleRefund(
+                                  payment.orderId,
+                                  Number(refundAmounts[payment.orderId]),
+                                )
+                              }
+                            >
+                              Partial refund
+                            </button>
+                            {refundActions[payment.orderId] === "failed" && (
+                              <p className="login-error" role="alert">
+                                {refundErrors[payment.orderId]}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          "-"
+                        )}
                       </td>
                     </tr>
                   ))}

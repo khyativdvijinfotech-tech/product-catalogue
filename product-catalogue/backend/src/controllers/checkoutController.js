@@ -96,6 +96,21 @@ async function persistPaidCheckoutSession(session, expectedUserId) {
     throw new ApiError(400, 'Stripe Checkout Session has an invalid amount.');
   }
 
+  const stripePaymentIntentId =
+    typeof session.payment_intent === 'string'
+      ? session.payment_intent
+      : session.payment_intent?.id;
+
+  if (
+    typeof stripePaymentIntentId !== 'string' ||
+    !stripePaymentIntentId.startsWith('pi_')
+  ) {
+    throw new ApiError(
+      400,
+      'Stripe Checkout Session has an invalid payment intent id.'
+    );
+  }
+
   const orderData = {
     user: userId,
     products: orderProducts,
@@ -110,7 +125,10 @@ async function persistPaidCheckoutSession(session, expectedUserId) {
   try {
     return await Order.findOneAndUpdate(
       { stripeSessionId: session.id },
-      { $setOnInsert: orderData },
+      {
+        $setOnInsert: orderData,
+        $set: { stripePaymentIntentId }
+      },
       {
         upsert: true,
         returnDocument: 'after',

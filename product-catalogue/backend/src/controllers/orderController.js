@@ -170,7 +170,11 @@ export async function getPaymentHistoryByUser(_req, res) {
         amountPaid: order.amountPaid ?? order.totalAmount,
         paymentStatus: order.paymentStatus,
         orderDate: order.createdAt,
-        stripeSessionId: order.stripeSessionId
+        stripeSessionId: order.stripeSessionId,
+        refundId: order.refundId,
+        refundedAmount: order.refundedAmount,
+        refundStatus: order.refundStatus,
+        refundDate: order.refundDate
       });
     });
 

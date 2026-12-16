@@ -4,6 +4,7 @@ import {
   fetchOrderByIdRequest,
   updateOrderStatusRequest,
 } from "./ordersApi";
+import { formatPrice } from "../../utils/formatPrice";
 
 const orderStatuses = [
   "pending",
@@ -20,13 +21,6 @@ function formatDate(value) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
-}
-
-function formatCurrency(value) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(value);
 }
 
 function AdminOrders() {
@@ -181,7 +175,7 @@ function AdminOrders() {
                   </td>
                   <td className="border-b p-3">{formatDate(order.createdAt)}</td>
                   <td className="border-b p-3">
-                    {formatCurrency(order.totalAmount)}
+                    {formatPrice(order.totalAmount)}
                   </td>
                   <td className="border-b p-3">{order.status}</td>
                   <td className="border-b p-3">
@@ -241,7 +235,7 @@ function AdminOrders() {
             </div>
             <div>
               <dt className="font-semibold">Total</dt>
-              <dd>{formatCurrency(selectedOrder.totalAmount)}</dd>
+              <dd>{formatPrice(selectedOrder.totalAmount)}</dd>
             </div>
           </dl>
 
@@ -284,10 +278,10 @@ function AdminOrders() {
               >
                 <p className="font-semibold">{item.title}</p>
                 <p>Quantity: {item.quantity}</p>
-                <p>Unit price: {formatCurrency(item.unitPrice)}</p>
+                <p>Unit price: {formatPrice(item.unitPrice)}</p>
                 <p>
                   Line total:{" "}
-                  {formatCurrency(item.unitPrice * item.quantity)}
+                  {formatPrice(item.unitPrice * item.quantity)}
                 </p>
               </li>
             ))}

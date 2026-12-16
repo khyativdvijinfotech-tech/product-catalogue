@@ -13,15 +13,9 @@ import {
   getProductImageVisibility,
   getProductThumbnail,
 } from "./productsApi";
+import { formatPrice } from "../../utils/formatPrice";
 
 const pageSizes = [5, 10, 20, 50];
-
-function formatPrice(price) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(price);
-}
 
 function ProductList({ onAddToCart, onOpenProduct, isAdmin = false }) {
   const dispatch = useDispatch();

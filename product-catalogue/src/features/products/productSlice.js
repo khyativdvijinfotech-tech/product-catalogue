@@ -1,5 +1,5 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import apiClient, { getApiErrorMessage } from "../../api/apiClient";
+import { getApiErrorMessage } from "../../api/apiClient";
 import {
   createProduct as createProductRequest,
   deleteProduct as deleteProductRequest,
@@ -112,28 +112,6 @@ export const deleteProduct = createAsyncThunk(
   },
 );
 
-export const fetchUsdToInrRate = createAsyncThunk(
-  "products/fetchUsdToInrRate",
-  async (_, { rejectWithValue }) => {
-    try {
-      const response = await apiClient.get(
-        "https://api.exchangerate-api.com/v4/latest/USD",
-      );
-      const rate = response.data.rates?.INR;
-
-      if (typeof rate !== "number" || rate <= 0) {
-        return rejectWithValue("The exchange rate data was not in the expected format.");
-      }
-
-      return { rate, date: response.data.date };
-    } catch (error) {
-      return rejectWithValue(
-        getErrorMessage(error, "Could not fetch the USD to INR exchange rate."),
-      );
-    }
-  },
-);
-
 const initialState = {
   items: [],
   byMongoId: {},
@@ -148,10 +126,6 @@ const initialState = {
   limit: 10,
   mutationStatus: "idle",
   mutationError: null,
-  exchangeRate: null,
-  exchangeRateDate: null,
-  exchangeRateStatus: "idle",
-  exchangeRateError: null,
 };
 
 function cacheProduct(state, product) {
@@ -264,19 +238,6 @@ const productSlice = createSlice({
       .addCase(deleteProduct.rejected, (state, action) => {
         state.mutationStatus = "failed";
         state.mutationError = action.payload || action.error.message;
-      })
-      .addCase(fetchUsdToInrRate.pending, (state) => {
-        state.exchangeRateStatus = "loading";
-        state.exchangeRateError = null;
-      })
-      .addCase(fetchUsdToInrRate.fulfilled, (state, action) => {
-        state.exchangeRateStatus = "succeeded";
-        state.exchangeRate = action.payload.rate;
-        state.exchangeRateDate = action.payload.date;
-      })
-      .addCase(fetchUsdToInrRate.rejected, (state, action) => {
-        state.exchangeRateStatus = "failed";
-        state.exchangeRateError = action.payload || action.error.message;
       });
   },
 });

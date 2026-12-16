@@ -57,9 +57,20 @@ const orderSchema = new mongoose.Schema(
       unique: true,
       sparse: true
     },
+    stripePaymentIntentId: {
+      type: String,
+      trim: true,
+      sparse: true
+    },
     paymentStatus: {
       type: String,
-      enum: ['pending', 'paid', 'failed'],
+      enum: [
+        'pending',
+        'paid',
+        'failed',
+        'partially_refunded',
+        'refunded'
+      ],
       default: 'pending'
     },
     amountPaid: {
@@ -70,6 +81,23 @@ const orderSchema = new mongoose.Schema(
       type: String,
       trim: true,
       lowercase: true
+    },
+    refundId: {
+      type: String,
+      trim: true,
+      unique: true,
+      sparse: true
+    },
+    refundedAmount: {
+      type: Number,
+      min: 0.01
+    },
+    refundStatus: {
+      type: String,
+      enum: ['pending', 'succeeded', 'failed', 'canceled']
+    },
+    refundDate: {
+      type: Date
     },
     status: {
       type: String,

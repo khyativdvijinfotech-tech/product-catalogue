@@ -16,10 +16,7 @@ import { createCheckoutSessionRequest } from "./features/orders/ordersApi";
 import ProductDetails from "./features/products/ProductDetails";
 import ProductList from "./features/products/ProductList";
 import { getProductThumbnail } from "./features/products/productsApi";
-import {
-  fetchProducts,
-  fetchUsdToInrRate,
-} from "./features/products/productSlice";
+import { fetchProducts } from "./features/products/productSlice";
 import {
   clearWishlist,
 } from "./store";
@@ -82,13 +79,6 @@ function App() {
   );
   const productsStatus = useSelector((state) => state.products.status);
   const productsError = useSelector((state) => state.products.error);
-  const exchangeRate = useSelector((state) => state.products.exchangeRate);
-  const exchangeRateStatus = useSelector(
-    (state) => state.products.exchangeRateStatus,
-  );
-  const exchangeRateError = useSelector(
-    (state) => state.products.exchangeRateError,
-  );
   const wishlistIds = useSelector((state) => state.wishlist.productIds);
   const [cart, setCart] = useState(loadCart);
   const [isCartPage, setIsCartPage] = useState(() => window.location.hash === "#cart");
@@ -125,7 +115,6 @@ function App() {
 
   useEffect(() => {
     dispatch(fetchProducts({ page: 1, limit: 10 }));
-    dispatch(fetchUsdToInrRate());
   }, [dispatch]);
 
   useEffect(() => {
@@ -280,12 +269,8 @@ function App() {
     .filter((product) => product !== undefined);
   const catalogueIsLoading =
     productsStatus === "loading" ||
-    productsStatus === "idle" ||
-    exchangeRateStatus === "loading" ||
-    exchangeRateStatus === "idle";
-  const catalogueError = [productsError, exchangeRateError]
-    .filter(Boolean)
-    .join(" ");
+    productsStatus === "idle";
+  const catalogueError = productsError;
 
   return (
     <div className={`container ${theme}-theme`}>
@@ -495,8 +480,7 @@ function App() {
             </div>
             {wishlistIds.length === 0 ? (
               <p>Your wishlist is empty.</p>
-            ) : productsStatus !== "succeeded" ||
-              exchangeRateStatus !== "succeeded" ? (
+            ) : productsStatus !== "succeeded" ? (
               <p role="alert">
                 {catalogueIsLoading
                   ? "Loading wishlist products..."
@@ -517,7 +501,7 @@ function App() {
                     <div className="cart-product-info">
                       <h3>{product.title}</h3>
                       <p>{product.category}</p>
-                      <p>{formatPrice(product.price, exchangeRate)}</p>
+                      <p>{formatPrice(product.price)}</p>
                     </div>
                     <button
                       type="button"
@@ -558,8 +542,7 @@ function App() {
             </div>
             {visibleCart.length === 0 ? (
               <p>Your cart is empty.</p>
-            ) : productsStatus !== "succeeded" ||
-              exchangeRateStatus !== "succeeded" ? (
+            ) : productsStatus !== "succeeded" ? (
               <p role="alert">
                 {catalogueIsLoading
                   ? "Loading cart products..."
@@ -582,7 +565,7 @@ function App() {
                         />
                         <div className="cart-product-info">
                           <h3>{product.title}</h3>
-                          <p>{formatPrice(product.price, exchangeRate)} each</p>
+                          <p>{formatPrice(product.price)} each</p>
                         </div>
                         <div className="cart-quantity">
                           <button
@@ -602,10 +585,7 @@ function App() {
                           </button>
                         </div>
                         <p className="cart-line-total">
-                          {formatPrice(
-                            product.price * item.quantity,
-                            exchangeRate,
-                          )}
+                          {formatPrice(product.price * item.quantity)}
                         </p>
                         <button
                           type="button"
@@ -619,7 +599,7 @@ function App() {
                   })}
                 </ul>
                 <p className="cart-total">
-                  Total: {formatPrice(cartTotal, exchangeRate)}
+                  Total: {formatPrice(cartTotal)}
                 </p>
                 {checkoutError && (
                   <p className="login-error" role="alert">

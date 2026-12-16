@@ -27,6 +27,12 @@ export async function fetchPaymentHistoryByUserRequest() {
   return response.data;
 }
 
+export async function createRefundRequest(orderId, amount) {
+  const body = amount === undefined ? {} : { amount };
+  const response = await apiClient.post(`/refunds/${orderId}`, body);
+  return response.data;
+}
+
 export async function fetchOrderByIdRequest(orderId) {
   const response = await apiClient.get(`/orders/${orderId}`);
   return response.data;
