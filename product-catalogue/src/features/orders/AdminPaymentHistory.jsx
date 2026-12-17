@@ -134,6 +134,11 @@ function AdminPaymentHistory() {
               <table className="w-full border-collapse">
                 <thead>
                   <tr>
+                    <th className="border-b p-3 text-left">Original total</th>
+                    <th className="border-b p-3 text-left">Coupon code</th>
+                    <th className="border-b p-3 text-left">Discount</th>
+                    <th className="border-b p-3 text-left">Final paid</th>
+                    <th className="border-b p-3 text-left">Currency</th>
                     <th className="border-b p-3 text-left">Amount paid</th>
                     <th className="border-b p-3 text-left">Payment status</th>
                     <th className="border-b p-3 text-left">Order date</th>
@@ -147,6 +152,23 @@ function AdminPaymentHistory() {
                 <tbody>
                   {payments.map((payment) => (
                     <tr key={payment.orderId}>
+                      <td className="border-b p-3">
+                        {formatPrice(payment.originalAmount)}
+                      </td>
+                      <td className="border-b p-3">
+                        {payment.couponCode || "-"}
+                      </td>
+                      <td className="border-b p-3">
+                        {payment.discountAmount
+                          ? `-${formatPrice(payment.discountAmount)}`
+                          : formatPrice(0)}
+                      </td>
+                      <td className="border-b p-3">
+                        {formatPrice(payment.finalAmount)}
+                      </td>
+                      <td className="border-b p-3 uppercase">
+                        {payment.currency}
+                      </td>
                       <td className="border-b p-3">
                         {formatPrice(payment.amountPaid)}
                       </td>

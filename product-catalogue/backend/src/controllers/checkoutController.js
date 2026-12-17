@@ -4,9 +4,16 @@ import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import User from '../models/User.js';
 import ApiError from '../utils/ApiError.js';
-import { getOrderProducts } from '../validation/orderValidation.js';
+import { sendPaymentReceipt } from '../services/email.js';
+import {
+  getCheckoutRequest,
+  getOrderProducts
+} from '../validation/orderValidation.js';
 
 const objectIdPattern = /^[\da-f]{24}$/i;
+const couponCode = 'ABC123';
+const couponDiscountInCents = 2000;
+const currency = 'usd';
 
 function normalizeCheckoutError(error) {
   if (error instanceof ApiError) {
@@ -22,6 +29,158 @@ function normalizeCheckoutError(error) {
   }
 
   return error;
+}
+
+async function getCheckoutDetails(requestedProducts, requestedCouponCode) {
+  const products = await Product.find({
+    _id: { $in: requestedProducts.map((item) => item.productId) }
+  }).select('title price');
+
+  if (products.length !== requestedProducts.length) {
+    throw new ApiError(404, 'One or more products were not found.');
+  }
+
+  const productsById = new Map(
+    products.map((product) => [product._id.toString(), product])
+  );
+  let originalAmountInCents = 0;
+  const lineItems = requestedProducts.map(({ productId, quantity }) => {
+    const product = productsById.get(productId);
+    const unitAmount = Math.round(Number(product.price.toFixed(2)) * 100);
+
+    if (!Number.isSafeInteger(unitAmount) || unitAmount < 1) {
+      throw new ApiError(400, 'A product price is not valid for checkout.');
+    }
+
+    const lineAmountInCents = unitAmount * quantity;
+
+    if (!Number.isSafeInteger(lineAmountInCents)) {
+      throw new ApiError(400, 'Checkout total is too large.');
+    }
+
+    originalAmountInCents += lineAmountInCents;
+
+    return {
+      quantity,
+      price_data: {
+        currency,
+        unit_amount: unitAmount,
+        product_data: {
+          name: product.title,
+          metadata: {
+            productId
+          }
+        }
+      }
+    };
+  });
+
+  if (!Number.isSafeInteger(originalAmountInCents)) {
+    throw new ApiError(400, 'Checkout total is too large.');
+  }
+
+  const normalizedCouponCode =
+    typeof requestedCouponCode === 'string'
+      ? requestedCouponCode.trim().toUpperCase()
+      : '';
+
+  if (normalizedCouponCode && normalizedCouponCode !== couponCode) {
+    throw new ApiError(400, 'Invalid coupon code.');
+  }
+
+  let discountAmountInCents = 0;
+
+  if (normalizedCouponCode === couponCode) {
+    if (originalAmountInCents <= couponDiscountInCents) {
+      throw new ApiError(
+        400,
+        'Coupon ABC123 cannot be applied to orders of $20 or less.'
+      );
+    }
+    discountAmountInCents = couponDiscountInCents;
+  }
+
+  const finalAmountInCents =
+    originalAmountInCents - discountAmountInCents;
+
+  if (finalAmountInCents < 50) {
+    throw new ApiError(
+      400,
+      'Coupon would leave the payable amount below the Stripe minimum.'
+    );
+  }
+
+  return {
+    lineItems,
+    originalAmountInCents,
+    discountAmountInCents,
+    finalAmountInCents,
+    couponCode: normalizedCouponCode
+  };
+}
+
+function getMetadataAmount(session, field) {
+  const value = session.metadata?.[field];
+  const amount = Number(value);
+
+  if (
+    value === undefined ||
+    !Number.isSafeInteger(amount) ||
+    amount < 0
+  ) {
+    throw new ApiError(400, `Stripe Checkout Session has an invalid ${field}.`);
+  }
+
+  return amount;
+}
+
+async function sendReceiptIfNeeded(order) {
+  try {
+    const claimedOrder = await Order.findOneAndUpdate(
+      {
+        _id: order._id,
+        receiptEmailStatus: { $nin: ['sending', 'sent'] }
+      },
+      { $set: { receiptEmailStatus: 'sending' } },
+      { returnDocument: 'after' }
+    );
+
+    if (!claimedOrder) {
+      return;
+    }
+
+    const user = await User.findById(claimedOrder.user).select('email');
+
+    if (!user) {
+      throw new Error('Payment receipt user account was not found.');
+    }
+
+    await sendPaymentReceipt(user.email, claimedOrder);
+    await Order.updateOne(
+      { _id: claimedOrder._id, receiptEmailStatus: 'sending' },
+      {
+        $set: {
+          receiptEmailStatus: 'sent',
+          receiptEmailSentAt: new Date()
+        }
+      }
+    );
+  } catch (error) {
+    console.error('Unable to send payment receipt:', error);
+
+    await Order.updateOne(
+      {
+        _id: order._id,
+        receiptEmailStatus: 'sending'
+      },
+      { $set: { receiptEmailStatus: 'failed' } }
+    ).catch((databaseError) => {
+      console.error(
+        'Unable to update payment receipt email status:',
+        databaseError
+      );
+    });
+  }
 }
 
 async function persistPaidCheckoutSession(session, expectedUserId) {
@@ -88,12 +247,54 @@ async function persistPaidCheckoutSession(session, expectedUserId) {
     };
   });
 
+  const originalAmountInCents = orderProducts.reduce(
+    (total, item) => total + Math.round(item.unitPrice * 100) * item.quantity,
+    0
+  );
+
   if (
     !Number.isSafeInteger(session.amount_total) ||
     session.amount_total < 1 ||
-    typeof session.currency !== 'string'
+    typeof session.currency !== 'string' ||
+    session.currency !== currency
   ) {
     throw new ApiError(400, 'Stripe Checkout Session has an invalid amount.');
+  }
+
+  const metadataCouponCode = (session.metadata?.couponCode ?? '')
+    .trim()
+    .toUpperCase();
+  const metadataOriginalAmount = getMetadataAmount(
+    session,
+    'originalAmount'
+  );
+  const metadataDiscountAmount = getMetadataAmount(
+    session,
+    'discountAmount'
+  );
+  const metadataFinalAmount = getMetadataAmount(session, 'finalAmount');
+
+  if (
+    metadataOriginalAmount !== originalAmountInCents ||
+    metadataFinalAmount !== session.amount_total ||
+    metadataOriginalAmount - metadataDiscountAmount !==
+      metadataFinalAmount
+  ) {
+    throw new ApiError(
+      400,
+      'Stripe Checkout Session has invalid coupon amounts.'
+    );
+  }
+
+  if (metadataCouponCode) {
+    if (
+      metadataCouponCode !== couponCode ||
+      metadataDiscountAmount !== couponDiscountInCents
+    ) {
+      throw new ApiError(400, 'Stripe Checkout Session has an invalid coupon.');
+    }
+  } else if (metadataDiscountAmount !== 0) {
+    throw new ApiError(400, 'Stripe Checkout Session has an invalid discount.');
   }
 
   const stripePaymentIntentId =
@@ -114,11 +315,15 @@ async function persistPaidCheckoutSession(session, expectedUserId) {
   const orderData = {
     user: userId,
     products: orderProducts,
-    totalAmount: session.amount_total / 100,
+    totalAmount: metadataOriginalAmount / 100,
+    originalAmount: metadataOriginalAmount / 100,
+    couponCode: metadataCouponCode || undefined,
+    discountAmount: metadataDiscountAmount / 100,
+    finalAmount: metadataFinalAmount / 100,
     status: 'pending',
     stripeSessionId: session.id,
     paymentStatus: 'paid',
-    amountPaid: session.amount_total / 100,
+    amountPaid: metadataFinalAmount / 100,
     currency: session.currency
   };
 
@@ -153,51 +358,45 @@ async function persistPaidCheckoutSession(session, expectedUserId) {
 
 export async function createCheckoutSession(req, res) {
   try {
-    const requestedProducts = getOrderProducts(req.body);
-    const products = await Product.find({
-      _id: { $in: requestedProducts.map((item) => item.productId) }
-    }).select('title price');
-
-    if (products.length !== requestedProducts.length) {
-      throw new ApiError(404, 'One or more products were not found.');
-    }
-
-    const productsById = new Map(
-      products.map((product) => [product._id.toString(), product])
+    const { products: requestedProducts, couponCode: requestedCouponCode } =
+      getCheckoutRequest(req.body);
+    const {
+      lineItems,
+      originalAmountInCents,
+      discountAmountInCents,
+      finalAmountInCents,
+      couponCode: appliedCouponCode
+    } = await getCheckoutDetails(
+      requestedProducts,
+      requestedCouponCode
     );
-    const lineItems = requestedProducts.map(({ productId, quantity }) => {
-      const product = productsById.get(productId);
-      const unitAmount = Math.round(Number(product.price.toFixed(2)) * 100);
 
-      if (!Number.isSafeInteger(unitAmount) || unitAmount < 1) {
-        throw new ApiError(400, 'A product price is not valid for checkout.');
-      }
-
-      return {
-        quantity,
-        price_data: {
-          currency: 'usd',
-          unit_amount: unitAmount,
-          product_data: {
-            name: product.title,
-            metadata: {
-              productId
-            }
-          }
-        }
-      };
-    });
+    let discounts;
+    if (appliedCouponCode) {
+      const stripeCoupon = await stripe.coupons.create({
+        amount_off: couponDiscountInCents,
+        currency,
+        duration: 'once',
+        name: couponCode
+      });
+      discounts = [{ coupon: stripeCoupon.id }];
+    }
 
     const clientOrigin = env.clientOrigins[0].replace(/\/+$/, '');
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       line_items: lineItems,
+      ...(discounts ? { discounts } : {}),
       success_url:
         `${clientOrigin}/#checkout-success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${clientOrigin}/#checkout-cancel`,
       client_reference_id: req.auth.userId,
       metadata: {
-        userId: req.auth.userId
+        userId: req.auth.userId,
+        couponCode: appliedCouponCode,
+        originalAmount: originalAmountInCents.toString(),
+        discountAmount: discountAmountInCents.toString(),
+        finalAmount: finalAmountInCents.toString()
       }
     });
 
@@ -209,6 +408,35 @@ export async function createCheckoutSession(req, res) {
       status: 'success',
       data: {
         sessionUrl: session.url
+      }
+    });
+  } catch (error) {
+    throw normalizeCheckoutError(error);
+  }
+}
+
+export async function validateCoupon(req, res) {
+  try {
+    const { products: requestedProducts, couponCode: requestedCouponCode } =
+      getCheckoutRequest(req.body);
+    const {
+      originalAmountInCents,
+      discountAmountInCents,
+      finalAmountInCents,
+      couponCode: appliedCouponCode
+    } = await getCheckoutDetails(
+      requestedProducts,
+      requestedCouponCode
+    );
+
+    res.status(200).json({
+      status: 'success',
+      data: {
+        originalAmount: originalAmountInCents / 100,
+        couponCode: appliedCouponCode,
+        discountAmount: discountAmountInCents / 100,
+        finalAmount: finalAmountInCents / 100,
+        currency
       }
     });
   } catch (error) {
@@ -253,7 +481,8 @@ export async function handleCheckoutWebhook(req, res) {
       return;
     }
 
-    await persistPaidCheckoutSession(session);
+    const order = await persistPaidCheckoutSession(session);
+    await sendReceiptIfNeeded(order);
     res.status(200).json({ received: true });
   } catch (error) {
     throw normalizeCheckoutError(error);
@@ -278,6 +507,7 @@ export async function completeCheckoutSession(req, res) {
     }
 
     const order = await persistPaidCheckoutSession(session, req.auth.userId);
+    await sendReceiptIfNeeded(order);
 
     res.status(200).json({
       status: 'success',

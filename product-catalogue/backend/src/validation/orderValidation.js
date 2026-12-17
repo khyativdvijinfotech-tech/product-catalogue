@@ -61,3 +61,35 @@ export function getOrderProducts(body) {
     return { productId, quantity: item.quantity };
   });
 }
+
+export function getCheckoutRequest(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ApiError(400, 'Request body must be a JSON object.');
+  }
+
+  const allowedFields = ['products', 'couponCode'];
+  const unknownFields = Object.keys(body).filter(
+    (field) => !allowedFields.includes(field)
+  );
+
+  if (unknownFields.length > 0) {
+    throw new ApiError(400, 'Only products and couponCode are allowed.');
+  }
+
+  if (
+    body.couponCode !== undefined &&
+    typeof body.couponCode !== 'string'
+  ) {
+    throw new ApiError(400, 'Coupon code must be a string.');
+  }
+
+  const couponCode =
+    typeof body.couponCode === 'string'
+      ? body.couponCode.trim().toUpperCase()
+      : '';
+
+  return {
+    products: getOrderProducts({ products: body.products }),
+    couponCode
+  };
+}

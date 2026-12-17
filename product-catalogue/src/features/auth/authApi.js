@@ -13,3 +13,21 @@ export async function loginRequest(credentials) {
   const response = await apiClient.post("/auth/login", credentials);
   return response.data;
 }
+
+export async function forgotPasswordRequest(email) {
+  const response = await apiClient.post("/auth/forgot-password", { email });
+  return response.data;
+}
+
+export async function verifyOtpRequest(email, otp) {
+  const response = await apiClient.post("/auth/verify-otp", { email, otp });
+  return response.data;
+}
+
+export async function resetPasswordRequest(password, resetToken) {
+  const response = await apiClient.post("/auth/reset-password", {
+    password,
+    resetToken,
+  });
+  return response.data;
+}

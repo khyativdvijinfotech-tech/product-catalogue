@@ -5,6 +5,7 @@ import { getApiAssetUrl } from "./api/apiClient";
 import ThemeToggle from "./ThemeToggle";
 import LoginPage from "./features/auth/LoginPage";
 import RegisterPage from "./features/auth/RegisterPage";
+import ForgotPasswordPage from "./features/auth/ForgotPasswordPage";
 import ProtectedRoute from "./features/auth/ProtectedRoute";
 import CreateAdminPage from "./features/admin/CreateAdminPage";
 import AdminOrders from "./features/orders/AdminOrders";
@@ -12,7 +13,10 @@ import AdminPaymentHistory from "./features/orders/AdminPaymentHistory";
 import CheckoutCancelPage from "./features/orders/CheckoutCancelPage";
 import CheckoutSuccessPage from "./features/orders/CheckoutSuccessPage";
 import MyOrders from "./features/orders/MyOrders";
-import { createCheckoutSessionRequest } from "./features/orders/ordersApi";
+import {
+  createCheckoutSessionRequest,
+  validateCouponRequest,
+} from "./features/orders/ordersApi";
 import ProductDetails from "./features/products/ProductDetails";
 import ProductList from "./features/products/ProductList";
 import { getProductThumbnail } from "./features/products/productsApi";
@@ -100,6 +104,9 @@ function App() {
   const [isRegisterPage, setIsRegisterPage] = useState(
     () => window.location.hash === "#register",
   );
+  const [isForgotPasswordPage, setIsForgotPasswordPage] = useState(
+    () => window.location.hash === "#forgot-password",
+  );
   const [isCheckoutSuccessPage, setIsCheckoutSuccessPage] = useState(() =>
     isHashRoute(window.location.hash, "#checkout-success"),
   );
@@ -111,6 +118,11 @@ function App() {
   );
   const [checkoutStatus, setCheckoutStatus] = useState("idle");
   const [checkoutError, setCheckoutError] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCouponCode, setAppliedCouponCode] = useState("");
+  const [couponPreview, setCouponPreview] = useState(null);
+  const [couponError, setCouponError] = useState("");
+  const [couponStatus, setCouponStatus] = useState("idle");
   const productsById = new Map(products.map((product) => [product.id, product]));
 
   useEffect(() => {
@@ -126,6 +138,9 @@ function App() {
       setIsMyOrdersPage(window.location.hash === "#my-orders");
       setIsLoginPage(window.location.hash === "#login");
       setIsRegisterPage(window.location.hash === "#register");
+      setIsForgotPasswordPage(
+        window.location.hash === "#forgot-password",
+      );
       setIsCheckoutSuccessPage(
         isHashRoute(window.location.hash, "#checkout-success"),
       );
@@ -172,6 +187,10 @@ function App() {
     window.location.hash = "#register";
   };
 
+  const openForgotPassword = () => {
+    window.location.hash = "#forgot-password";
+  };
+
   const openAdmin = () => {
     window.location.hash = "#admin";
   };
@@ -192,7 +211,16 @@ function App() {
     window.location.hash = "";
   };
 
+  const clearCouponState = () => {
+    setCouponInput("");
+    setAppliedCouponCode("");
+    setCouponPreview(null);
+    setCouponError("");
+    setCouponStatus("idle");
+  };
+
   const addToCart = (productId) => {
+    clearCouponState();
     setCart((currentCart) => {
       const existingItem = currentCart.find((item) => item.id === productId);
 
@@ -207,6 +235,7 @@ function App() {
   };
 
   const updateQuantity = (productId, change) => {
+    clearCouponState();
     setCart((currentCart) =>
       currentCart
         .map((item) =>
@@ -217,7 +246,58 @@ function App() {
   };
 
   const removeFromCart = (productId) => {
+    clearCouponState();
     setCart((currentCart) => currentCart.filter((item) => item.id !== productId));
+  };
+
+  const applyCoupon = async () => {
+    const normalizedCouponCode = couponInput.trim().toUpperCase();
+    setCouponError("");
+    setCouponPreview(null);
+
+    if (!normalizedCouponCode) {
+      setCouponError("Enter a coupon code.");
+      return;
+    }
+
+    const products = visibleCart.map((item) => {
+      const product = productsById.get(item.id);
+      return {
+        productId: product._id,
+        quantity: item.quantity,
+      };
+    });
+
+    setCouponStatus("loading");
+
+    try {
+      const response = await validateCouponRequest(
+        products,
+        normalizedCouponCode,
+      );
+      const preview = response?.data;
+
+      if (
+        typeof preview?.originalAmount !== "number" ||
+        typeof preview?.discountAmount !== "number" ||
+        typeof preview?.finalAmount !== "number" ||
+        typeof preview?.couponCode !== "string"
+      ) {
+        throw new Error("The coupon response was not in the expected format.");
+      }
+
+      setAppliedCouponCode(preview.couponCode);
+      setCouponPreview(preview);
+      setCouponStatus("succeeded");
+    } catch (error) {
+      setAppliedCouponCode("");
+      setCouponError(
+        error?.response?.data?.message ||
+          error?.message ||
+          "Unable to validate the coupon.",
+      );
+      setCouponStatus("failed");
+    }
   };
 
   const checkout = async () => {
@@ -233,7 +313,10 @@ function App() {
     });
 
     try {
-      const response = await createCheckoutSessionRequest(products);
+      const response = await createCheckoutSessionRequest(
+        products,
+        appliedCouponCode,
+      );
       const sessionUrl = response?.data?.sessionUrl;
 
       if (typeof sessionUrl !== "string" || sessionUrl === "") {
@@ -278,6 +361,8 @@ function App() {
         <h1 className="m-0 text-2xl font-bold md:col-start-2 md:row-start-1 md:text-3xl">
           {isRegisterPage
             ? "Create Account"
+            : isForgotPasswordPage
+              ? "Forgot Password"
             : isCheckoutSuccessPage
               ? "Payment Successful"
             : isCheckoutCancelPage
@@ -316,7 +401,7 @@ function App() {
               </button>
             </>
           ) : (
-            !isLoginPage && !isRegisterPage && (
+            !isLoginPage && !isRegisterPage && !isForgotPasswordPage && (
               <button
                 type="button"
                 className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
@@ -336,6 +421,15 @@ function App() {
             </button>
           )}
           {!isAuthenticated && isRegisterPage && (
+            <button
+              type="button"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+              onClick={openLogin}
+            >
+              Sign in
+            </button>
+          )}
+          {!isAuthenticated && isForgotPasswordPage && (
             <button
               type="button"
               className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
@@ -377,6 +471,7 @@ function App() {
             !isCartPage &&
             !isLoginPage &&
             !isRegisterPage &&
+            !isForgotPasswordPage &&
             !isCheckoutSuccessPage &&
             !isCheckoutCancelPage &&
             !isMyOrdersPage && (
@@ -392,6 +487,7 @@ function App() {
             !isWishlistPage &&
             !isLoginPage &&
             !isRegisterPage &&
+            !isForgotPasswordPage &&
             !isMyOrdersPage && (
             <button
               type="button"
@@ -407,6 +503,7 @@ function App() {
             isAdminPage ||
             isLoginPage ||
             isRegisterPage ||
+            isForgotPasswordPage ||
             isCheckoutSuccessPage ||
             isCheckoutCancelPage ||
             isMyOrdersPage ||
@@ -428,10 +525,13 @@ function App() {
         </ProtectedRoute>
       ) : isRegisterPage ? (
         <RegisterPage onOpenLogin={openLogin} />
+      ) : isForgotPasswordPage ? (
+        <ForgotPasswordPage onOpenLogin={openLogin} />
       ) : isLoginPage ? (
         <LoginPage
           onLoginSuccess={openCatalogue}
           onOpenRegister={openRegister}
+          onOpenForgotPassword={openForgotPassword}
         />
       ) : isAdminPage ? (
         <ProtectedRoute requiredRole="admin">
@@ -601,6 +701,48 @@ function App() {
                 <p className="cart-total">
                   Total: {formatPrice(cartTotal)}
                 </p>
+                <div className="mt-4 grid gap-2">
+                  <label htmlFor="coupon-code">Coupon code</label>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      id="coupon-code"
+                      type="text"
+                      value={couponInput}
+                      onChange={(event) => setCouponInput(event.target.value)}
+                      placeholder="Enter coupon code"
+                    />
+                    <button
+                      type="button"
+                      disabled={couponStatus === "loading"}
+                      onClick={applyCoupon}
+                    >
+                      {couponStatus === "loading"
+                        ? "Applying..."
+                        : "Apply"}
+                    </button>
+                  </div>
+                </div>
+                {couponError && (
+                  <p className="login-error" role="alert">
+                    {couponError}
+                  </p>
+                )}
+                {couponPreview && (
+                  <dl className="mt-4 grid gap-2">
+                    <div>
+                      <dt className="font-semibold">Original Total</dt>
+                      <dd>{formatPrice(couponPreview.originalAmount)}</dd>
+                    </div>
+                    <div>
+                      <dt className="font-semibold">Coupon Discount</dt>
+                      <dd>-{formatPrice(couponPreview.discountAmount)}</dd>
+                    </div>
+                    <div>
+                      <dt className="font-semibold">Final Payable Amount</dt>
+                      <dd>{formatPrice(couponPreview.finalAmount)}</dd>
+                    </div>
+                  </dl>
+                )}
                 {checkoutError && (
                   <p className="login-error" role="alert">
                     {checkoutError}

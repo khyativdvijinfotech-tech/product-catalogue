@@ -51,6 +51,24 @@ const orderSchema = new mongoose.Schema(
       required: true,
       min: 0.01
     },
+    originalAmount: {
+      type: Number,
+      min: 0.01
+    },
+    couponCode: {
+      type: String,
+      trim: true,
+      uppercase: true
+    },
+    discountAmount: {
+      type: Number,
+      min: 0,
+      default: 0
+    },
+    finalAmount: {
+      type: Number,
+      min: 0.01
+    },
     stripeSessionId: {
       type: String,
       trim: true,
@@ -97,6 +115,14 @@ const orderSchema = new mongoose.Schema(
       enum: ['pending', 'succeeded', 'failed', 'canceled']
     },
     refundDate: {
+      type: Date
+    },
+    receiptEmailStatus: {
+      type: String,
+      enum: ['pending', 'sending', 'sent', 'failed'],
+      default: 'pending'
+    },
+    receiptEmailSentAt: {
       type: Date
     },
     status: {

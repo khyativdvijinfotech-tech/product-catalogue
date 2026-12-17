@@ -15,7 +15,8 @@ export default function authenticateToken(req, _res, next) {
 
   try {
     const payload = jwt.verify(token, env.jwtSecret, {
-      algorithms: ['HS256']
+      algorithms: ['HS256'],
+      audience: 'login'
     });
 
     if (

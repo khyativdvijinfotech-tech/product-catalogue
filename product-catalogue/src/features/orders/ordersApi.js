@@ -1,7 +1,21 @@
 import apiClient from "../../api/apiClient";
 
-export async function createCheckoutSessionRequest(products) {
-  const response = await apiClient.post("/checkout/session", { products });
+export async function createCheckoutSessionRequest(products, couponCode) {
+  const body = { products };
+
+  if (couponCode) {
+    body.couponCode = couponCode;
+  }
+
+  const response = await apiClient.post("/checkout/session", body);
+  return response.data;
+}
+
+export async function validateCouponRequest(products, couponCode) {
+  const response = await apiClient.post("/checkout/coupon/validate", {
+    products,
+    couponCode,
+  });
   return response.data;
 }
 

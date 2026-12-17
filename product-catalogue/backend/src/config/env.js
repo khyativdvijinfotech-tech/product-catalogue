@@ -33,6 +33,13 @@ if (
   throw new Error('Set JWT_SECRET to a random value of at least 32 bytes');
 }
 
+const emailUser = process.env.EMAIL_USER?.trim();
+const emailPass = process.env.EMAIL_PASS?.trim();
+
+if (!emailUser || !emailPass) {
+  throw new Error('EMAIL_USER and EMAIL_PASS are required');
+}
+
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim();
 
 if (!stripeSecretKey || !stripeSecretKey.startsWith('sk_test_')) {
@@ -56,6 +63,8 @@ export const env = Object.freeze({
   mongoUri,
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN?.trim() || '1h',
+  emailUser,
+  emailPass,
   stripeSecretKey,
   stripeWebhookSecret,
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME?.trim(),

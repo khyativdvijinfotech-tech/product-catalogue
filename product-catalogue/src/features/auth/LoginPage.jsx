@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { login } from "./authSlice";
 
-function LoginPage({ onLoginSuccess, onOpenRegister }) {
+function LoginPage({
+  onLoginSuccess,
+  onOpenRegister,
+  onOpenForgotPassword,
+}) {
   const dispatch = useDispatch();
   const status = useSelector((state) => state.auth.status);
   const error = useSelector((state) => state.auth.error);
@@ -66,6 +70,13 @@ function LoginPage({ onLoginSuccess, onOpenRegister }) {
           disabled={status === "loading"}
         >
           {status === "loading" ? "Signing in..." : "Sign in"}
+        </button>
+        <button
+          className="text-sm text-blue-600 hover:underline"
+          type="button"
+          onClick={onOpenForgotPassword}
+        >
+          Forgot Password?
         </button>
         <button
           className="text-sm text-blue-600 hover:underline"

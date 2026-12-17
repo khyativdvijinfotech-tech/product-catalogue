@@ -167,7 +167,12 @@ export async function getPaymentHistoryByUser(_req, res) {
 
       paymentHistoryByUser.get(userId).payments.push({
         orderId: order._id.toString(),
+        originalAmount: order.originalAmount ?? order.totalAmount,
+        couponCode: order.couponCode,
+        discountAmount: order.discountAmount ?? 0,
+        finalAmount: order.finalAmount ?? order.amountPaid ?? order.totalAmount,
         amountPaid: order.amountPaid ?? order.totalAmount,
+        currency: order.currency ?? 'usd',
         paymentStatus: order.paymentStatus,
         orderDate: order.createdAt,
         stripeSessionId: order.stripeSessionId,
