@@ -55,7 +55,8 @@ NODE_ENV=development
 CLIENT_ORIGINS=http://localhost:5173
 MONGODB_URI=mongodb://127.0.0.1:27017/product_catalogue
 JWT_SECRET=replace-this-with-a-random-secret-of-at-least-32-bytes
-JWT_EXPIRES_IN=1h
+JWT_EXPIRES_IN=1m
+JWT_REFRESH_EXPIRES_IN=3m
 STRIPE_SECRET_KEY=sk_test_replace-with-your-test-secret-key
 STRIPE_WEBHOOK_SECRET=
 CLOUDINARY_CLOUD_NAME=your-cloud-name
@@ -72,8 +73,10 @@ CLOUDINARY_API_SECRET=your-api-secret
   URI in production.
 - `JWT_SECRET` signs and verifies tokens. It must be a random value with at
   least 32 bytes of entropy; the example is only a placeholder.
-- `JWT_EXPIRES_IN` controls token lifetime using `jsonwebtoken` duration
-  syntax, such as `1h`.
+- `JWT_EXPIRES_IN` controls access-token lifetime using `jsonwebtoken`
+  duration syntax, such as `1m`.
+- `JWT_REFRESH_EXPIRES_IN` controls refresh-token lifetime using the same
+  syntax, such as `3m`.
 - `STRIPE_SECRET_KEY` must be a Stripe test-mode secret key beginning with
   `sk_test_`. Live-mode keys are rejected by the backend configuration.
 - `STRIPE_WEBHOOK_SECRET` is optional in local development and required in
@@ -456,6 +459,7 @@ orders, read any order, and update order statuses.
 | --- | --- | --- |
 | `POST /api/v1/orders` | Authenticated user/admin | Create an order. |
 | `GET /api/v1/orders/my` | Authenticated user/admin | List the signed-in user's orders. |
+| `PATCH /api/v1/orders/:id/cancel` | Authenticated user/admin | Cancel an owned order and mark a paid order for refund. |
 | `GET /api/v1/orders/:id` | Owner or admin | Get order details. |
 | `GET /api/v1/orders` | Admin | List all orders. |
 | `PATCH /api/v1/orders/:id/status` | Admin | Change the order status. |
@@ -488,6 +492,12 @@ Invoke-RestMethod -Uri "http://localhost:5000/api/v1/orders/$orderId/status" `
 Invoke-RestMethod -Uri 'http://localhost:5000/api/v1/orders' `
   -Headers @{ Authorization = "Bearer $adminToken" }
 ```
+
+Users can cancel their own order with `PATCH /api/v1/orders/:id/cancel`.
+Cancelled paid orders with no pending or completed refund are marked with
+`refundStatus: "required"`. Unpaid orders are cancelled without creating a
+refund requirement. Cancellation does not initiate a Stripe refund; the admin
+refund endpoint remains responsible for starting refunds.
 
 Create responds with HTTP 201; successful reads and status updates respond
 with HTTP 200. Malformed IDs, missing/invalid product lines, or unsupported
@@ -657,12 +667,15 @@ so it can compare the submitted password.
   hashes the password, creates a regular `user`, and responds with the public
   user data. It does not issue a token; log in after registration.
 - `POST /api/v1/auth/login` accepts `{ "email", "password" }`. On success it
-  returns a signed token and public user data. Invalid credentials get the same
-  401 response whether the email or password was wrong.
+  returns an access token, a refresh token, and public user data. Invalid
+  credentials get the same 401 response whether the email or password was
+  wrong.
+- `POST /api/v1/auth/refresh` accepts `{ "refreshToken" }`. It verifies the
+  refresh token and returns a new access token and refresh token. The previous
+  refresh token remains valid until its original expiry.
 - `GET /api/v1/auth/me` is a small example of a protected route. Send
   `Authorization: Bearer <token>`; it returns the identity and role verified
-  from that token. Claims remain valid until token expiry, so use a short
-  lifetime and implement revocation/refresh separately if needed.
+  from that token. Access-token claims remain valid until token expiry.
 - `GET /api/v1/profile` returns the authenticated user's database profile,
   excluding the password. It returns HTTP 404 if that user no longer exists.
 - `PATCH /api/v1/profile` accepts a JSON object containing `name`, `email`, or
@@ -721,8 +734,9 @@ not included.
 The dotenv path setup loads the backend `.env` before the application starts.
 `MONGODB_URI` is required because registration and login read/write the User
 collection. `JWT_SECRET` is required and checked for at least 32 bytes; the
-example placeholder is rejected. `JWT_EXPIRES_IN` defaults to `1h` if absent.
-The exported frozen `env` object is the single source of these settings.
+example placeholder is rejected. `JWT_EXPIRES_IN` defaults to `1h` if absent,
+and `JWT_REFRESH_EXPIRES_IN` defaults to `3m` if absent. The exported frozen
+`env` object is the single source of these settings.
 
 #### `src/config/database.js`
 

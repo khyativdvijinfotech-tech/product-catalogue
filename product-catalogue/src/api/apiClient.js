@@ -1,5 +1,10 @@
 import axios from "axios";
-import { tokenStorageKey } from "../features/auth/authStorage";
+import {
+  clearAuthSession,
+  refreshTokenStorageKey,
+  storeAuthTokens,
+  tokenStorageKey,
+} from "../features/auth/authStorage";
 
 export const apiBaseUrl =
   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5000/api/v1";
@@ -16,6 +21,46 @@ const apiClient = axios.create({
   },
 });
 
+let refreshPromise = null;
+
+function refreshAccessToken() {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  const refreshToken = localStorage.getItem(refreshTokenStorageKey);
+
+  if (!refreshToken) {
+    return Promise.reject(new Error("A refresh token is required."));
+  }
+
+  refreshPromise = apiClient
+    .post(
+      "/auth/refresh",
+      { refreshToken },
+      { _skipAuthRefresh: true },
+    )
+    .then((response) => {
+      const token = response?.data?.data?.token;
+      const newRefreshToken = response?.data?.data?.refreshToken;
+
+      if (
+        typeof token !== "string" ||
+        typeof newRefreshToken !== "string"
+      ) {
+        throw new Error("The refresh response was not in the expected format.");
+      }
+
+      storeAuthTokens(token, newRefreshToken);
+      return token;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+
+  return refreshPromise;
+}
+
 apiClient.interceptors.request.use(
   (config) => {
     const requestOrigin = new URL(
@@ -25,7 +70,11 @@ apiClient.interceptors.request.use(
     const apiOrigin = new URL(apiBaseUrl).origin;
     const token = localStorage.getItem(tokenStorageKey);
 
-    if (token && requestOrigin === apiOrigin) {
+    if (
+      token &&
+      requestOrigin === apiOrigin &&
+      !config._skipAuthRefresh
+    ) {
       config.headers.Authorization = `Bearer ${token}`;
     }
 
@@ -47,8 +96,35 @@ apiClient.interceptors.response.use(
     );
     return response;
   },
-  (error) => {
-    const status = error.response?.status ?? "network error";
+  async (error) => {
+    const responseStatus = error.response?.status;
+    const config = error.config;
+
+    if (
+      responseStatus === 401 &&
+      config &&
+      typeof config.headers?.Authorization === "string" &&
+      !config._retry &&
+      !config._skipAuthRefresh
+    ) {
+      config._retry = true;
+
+      try {
+        const token = await refreshAccessToken();
+        config.headers.Authorization = `Bearer ${token}`;
+        return apiClient(config);
+      } catch (refreshError) {
+        if (
+          refreshError.response?.status === 401 ||
+          refreshError.message === "A refresh token is required."
+        ) {
+          clearAuthSession();
+        }
+        return Promise.reject(error);
+      }
+    }
+
+    const status = responseStatus ?? "network error";
     const url = error.config?.url ?? "unknown URL";
     console.error(`[API response error] ${status} ${url}`, error.message);
     return Promise.reject(error);

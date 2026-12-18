@@ -4,6 +4,7 @@ import {
   forgotPassword,
   getAuthenticatedUser,
   loginUser,
+  refreshAuthTokens,
   registerUser,
   resetPassword,
   verifyOtp
@@ -40,6 +41,7 @@ const passwordResetRateLimit = rateLimit({
 
 router.post('/register', authRateLimit, registerUser);
 router.post('/login', authRateLimit, loginUser);
+router.post('/refresh', authRateLimit, refreshAuthTokens);
 router.post('/forgot-password', passwordResetRateLimit, forgotPassword);
 router.post('/verify-otp', passwordResetRateLimit, verifyOtp);
 router.post('/reset-password', passwordResetRateLimit, resetPassword);

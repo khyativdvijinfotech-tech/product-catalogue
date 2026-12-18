@@ -5,7 +5,8 @@ import User from '../models/User.js';
 import { sendPasswordResetOtp } from '../services/email.js';
 import ApiError from '../utils/ApiError.js';
 import generateToken, {
-  generatePasswordResetToken
+  generatePasswordResetToken,
+  generateRefreshToken
 } from '../utils/generateToken.js';
 import {
   generateOtp,
@@ -26,6 +27,7 @@ const bcryptMaxBytes = 72;
 const otpLifetimeMs = 5 * 60 * 1000;
 const resetTokenLifetimeMs = 10 * 60 * 1000;
 const maxOtpAttempts = 5;
+const allowedRoles = ['admin', 'user'];
 
 export async function registerUser(req, res) {
   const { name, email, password } = validateRegistrationInput(req.body);
@@ -85,12 +87,53 @@ export async function loginUser(req, res) {
   }
 
   const token = generateToken(user);
+  const refreshToken = generateRefreshToken(user);
 
   res.status(200).json({
     status: 'success',
     data: {
       token,
+      refreshToken,
       user: user.toJSON()
+    }
+  });
+}
+
+export function refreshAuthTokens(req, res) {
+  const refreshToken = req.body?.refreshToken;
+
+  if (typeof refreshToken !== 'string' || refreshToken.trim() === '') {
+    throw new ApiError(401, 'A refresh token is required.');
+  }
+
+  let payload;
+
+  try {
+    payload = jwt.verify(refreshToken, env.jwtSecret, {
+      algorithms: ['HS256'],
+      audience: 'refresh'
+    });
+  } catch {
+    throw new ApiError(401, 'Invalid or expired refresh token.');
+  }
+
+  if (
+    typeof payload !== 'object' ||
+    typeof payload.sub !== 'string' ||
+    !allowedRoles.includes(payload.role)
+  ) {
+    throw new ApiError(401, 'Invalid or expired refresh token.');
+  }
+
+  const user = { id: payload.sub, role: payload.role };
+  const token = generateToken(user);
+  const newRefreshToken = generateRefreshToken(user);
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      token,
+      refreshToken: newRefreshToken
     }
   });
 }

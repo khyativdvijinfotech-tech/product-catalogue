@@ -112,7 +112,7 @@ const orderSchema = new mongoose.Schema(
     },
     refundStatus: {
       type: String,
-      enum: ['pending', 'succeeded', 'failed', 'canceled']
+      enum: ['required', 'pending', 'succeeded', 'failed', 'canceled']
     },
     refundDate: {
       type: Date

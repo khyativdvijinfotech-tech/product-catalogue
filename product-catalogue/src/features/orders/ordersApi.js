@@ -31,6 +31,11 @@ export async function fetchMyOrdersRequest() {
   return response.data;
 }
 
+export async function cancelMyOrderRequest(orderId) {
+  const response = await apiClient.patch(`/orders/${orderId}/cancel`);
+  return response.data;
+}
+
 export async function fetchAllOrdersRequest() {
   const response = await apiClient.get("/orders");
   return response.data;

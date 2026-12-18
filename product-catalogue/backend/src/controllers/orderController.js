@@ -95,6 +95,55 @@ export async function getMyOrders(req, res) {
   }
 }
 
+export async function cancelMyOrder(req, res) {
+  try {
+    validateOrderId(req.params.id);
+
+    const order = await Order.findOne({
+      _id: req.params.id,
+      user: req.auth.userId
+    });
+
+    if (!order) {
+      throw new ApiError(404, 'Order not found.');
+    }
+
+    if (order.status !== 'cancelled') {
+      await Order.updateOne(
+        { _id: order._id, user: req.auth.userId },
+        { $set: { status: 'cancelled' } }
+      );
+    }
+
+    if (
+      order.paymentStatus === 'paid' &&
+      !['pending', 'succeeded'].includes(order.refundStatus)
+    ) {
+      await Order.updateOne(
+        {
+          _id: order._id,
+          user: req.auth.userId,
+          paymentStatus: 'paid',
+          refundStatus: { $nin: ['pending', 'succeeded'] }
+        },
+        { $set: { refundStatus: 'required' } }
+      );
+    }
+
+    const updatedOrder = await Order.findOne({
+      _id: order._id,
+      user: req.auth.userId
+    });
+
+    res.status(200).json({
+      status: 'success',
+      data: { order: updatedOrder.toJSON() }
+    });
+  } catch (error) {
+    throw normalizeOrderError(error);
+  }
+}
+
 export async function getOrderById(req, res) {
   try {
     validateOrderId(req.params.id);
@@ -179,7 +228,8 @@ export async function getPaymentHistoryByUser(_req, res) {
         refundId: order.refundId,
         refundedAmount: order.refundedAmount,
         refundStatus: order.refundStatus,
-        refundDate: order.refundDate
+        refundDate: order.refundDate,
+        orderStatus: order.status
       });
     });
 

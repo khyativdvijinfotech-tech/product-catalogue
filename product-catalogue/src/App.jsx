@@ -24,7 +24,11 @@ import { fetchProducts } from "./features/products/productSlice";
 import {
   clearWishlist,
 } from "./store";
-import { logout } from "./features/auth/authSlice";
+import { logout, setTokens } from "./features/auth/authSlice";
+import {
+  authSessionExpiredEvent,
+  authTokensRefreshedEvent,
+} from "./features/auth/authStorage";
 import { formatPrice } from "./utils/formatPrice";
 import "./App.css";
 
@@ -127,6 +131,29 @@ function App() {
 
   useEffect(() => {
     dispatch(fetchProducts({ page: 1, limit: 10 }));
+  }, [dispatch]);
+
+  useEffect(() => {
+    const handleTokensRefreshed = (event) => {
+      dispatch(setTokens(event.detail));
+    };
+    const handleSessionExpired = () => {
+      dispatch(logout());
+    };
+
+    window.addEventListener(authTokensRefreshedEvent, handleTokensRefreshed);
+    window.addEventListener(authSessionExpiredEvent, handleSessionExpired);
+
+    return () => {
+      window.removeEventListener(
+        authTokensRefreshedEvent,
+        handleTokensRefreshed,
+      );
+      window.removeEventListener(
+        authSessionExpiredEvent,
+        handleSessionExpired,
+      );
+    };
   }, [dispatch]);
 
   useEffect(() => {

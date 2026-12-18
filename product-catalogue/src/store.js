@@ -1,5 +1,6 @@
 import { configureStore, createSlice } from "@reduxjs/toolkit";
 import authReducer, {
+  refreshTokenStorageKey,
   tokenStorageKey,
   userStorageKey,
 } from "./features/auth/authSlice";
@@ -70,9 +71,14 @@ store.subscribe(() => {
 
     if (state.auth.isAuthenticated) {
       localStorage.setItem(tokenStorageKey, state.auth.token);
+      localStorage.setItem(
+        refreshTokenStorageKey,
+        state.auth.refreshToken,
+      );
       localStorage.setItem(userStorageKey, JSON.stringify(state.auth.user));
     } else {
       localStorage.removeItem(tokenStorageKey);
+      localStorage.removeItem(refreshTokenStorageKey);
       localStorage.removeItem(userStorageKey);
     }
   } catch (error) {

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  cancelMyOrder,
   createOrder,
   getAllOrders,
   getMyOrders,
@@ -17,6 +18,7 @@ router.use(authenticateToken);
 
 router.post('/', requireUser, createOrder);
 router.get('/my', requireUser, getMyOrders);
+router.patch('/:id/cancel', requireUser, cancelMyOrder);
 router.get('/', requireAdmin, getAllOrders);
 router.get('/payments/by-user', requireAdmin, getPaymentHistoryByUser);
 router.get('/:id', getOrderById);

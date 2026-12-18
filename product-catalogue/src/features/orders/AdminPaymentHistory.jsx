@@ -141,6 +141,7 @@ function AdminPaymentHistory() {
                     <th className="border-b p-3 text-left">Currency</th>
                     <th className="border-b p-3 text-left">Amount paid</th>
                     <th className="border-b p-3 text-left">Payment status</th>
+                    <th className="border-b p-3 text-left">Order status</th>
                     <th className="border-b p-3 text-left">Order date</th>
                     <th className="border-b p-3 text-left">Stripe session ID</th>
                     <th className="border-b p-3 text-left">Refunded amount</th>
@@ -176,6 +177,11 @@ function AdminPaymentHistory() {
                         {payment.paymentStatus}
                       </td>
                       <td className="border-b p-3">
+                        {payment.orderStatus === "cancelled"
+                          ? "Cancelled"
+                          : payment.orderStatus || "-"}
+                      </td>
+                      <td className="border-b p-3">
                         {formatDate(payment.orderDate)}
                       </td>
                       <td className="border-b p-3">
@@ -187,7 +193,9 @@ function AdminPaymentHistory() {
                           : "-"}
                       </td>
                       <td className="border-b p-3">
-                        {payment.refundStatus || "-"}
+                        {payment.refundStatus === "required"
+                          ? "Refund Required"
+                          : payment.refundStatus || "-"}
                       </td>
                       <td className="border-b p-3">
                         {payment.refundDate
@@ -196,7 +204,8 @@ function AdminPaymentHistory() {
                       </td>
                       <td className="border-b p-3">
                         {payment.paymentStatus === "paid" &&
-                        payment.refundStatus !== "pending" ? (
+                        payment.refundStatus !== "pending" &&
+                        payment.refundStatus !== "succeeded" ? (
                           <div className="grid gap-2">
                             <button
                               type="button"

@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { fetchMyOrdersRequest } from "./ordersApi";
+import {
+  cancelMyOrderRequest,
+  fetchMyOrdersRequest,
+} from "./ordersApi";
 import { formatPrice } from "../../utils/formatPrice";
 
 function formatDate(value) {
@@ -13,6 +16,8 @@ function MyOrders() {
   const [orders, setOrders] = useState([]);
   const [status, setStatus] = useState("loading");
   const [error, setError] = useState("");
+  const [cancelActions, setCancelActions] = useState({});
+  const [cancelErrors, setCancelErrors] = useState({});
 
   useEffect(() => {
     let isMounted = true;
@@ -49,6 +54,42 @@ function MyOrders() {
     };
   }, []);
 
+  const handleCancel = async (orderId) => {
+    setCancelActions((current) => ({ ...current, [orderId]: "loading" }));
+    setCancelErrors((current) => ({ ...current, [orderId]: "" }));
+
+    try {
+      const response = await cancelMyOrderRequest(orderId);
+      const updatedOrder = response?.data?.order;
+
+      if (!updatedOrder) {
+        throw new Error("The cancellation response was not in the expected format.");
+      }
+
+      setOrders((currentOrders) =>
+        currentOrders.map((order) =>
+          order._id === orderId ? updatedOrder : order,
+        ),
+      );
+      setCancelActions((current) => ({
+        ...current,
+        [orderId]: "succeeded",
+      }));
+    } catch (requestError) {
+      setCancelErrors((current) => ({
+        ...current,
+        [orderId]:
+          requestError?.response?.data?.message ||
+          requestError?.message ||
+          "Unable to cancel the order.",
+      }));
+      setCancelActions((current) => ({
+        ...current,
+        [orderId]: "failed",
+      }));
+    }
+  };
+
   return (
     <section aria-labelledby="my-orders-title">
       <h2 id="my-orders-title">My Orders</h2>
@@ -71,8 +112,52 @@ function MyOrders() {
             >
               <h3>Order {order._id}</h3>
               <p>Placed: {formatDate(order.createdAt)}</p>
-              <p>Status: {order.status}</p>
+              <p>
+                Status:{" "}
+                {order.status === "cancelled" ? "Cancelled" : order.status}
+              </p>
               <p>Total: {formatPrice(order.totalAmount)}</p>
+              {order.status !== "cancelled" &&
+                (order.status === "pending" ||
+                  order.status === "processing") && (
+                  <button
+                    type="button"
+                    className="mt-3"
+                    disabled={cancelActions[order._id] === "loading"}
+                    onClick={() => handleCancel(order._id)}
+                  >
+                    {cancelActions[order._id] === "loading"
+                      ? "Cancelling..."
+                      : "Cancel order"}
+                  </button>
+                )}
+              {cancelActions[order._id] === "failed" && (
+                <p className="login-error" role="alert">
+                  {cancelErrors[order._id]}
+                </p>
+              )}
+              {order.couponCode && (
+                <div className="mt-4 border-t border-[var(--border-color)] pt-4">
+                  <h4 className="font-semibold">Coupon Information</h4>
+                  <p>Applied Coupon: {order.couponCode}</p>
+                  <p>
+                    Original Amount:{" "}
+                    {formatPrice(order.originalAmount ?? order.totalAmount)}
+                  </p>
+                  <p>
+                    Discount Amount:{" "}
+                    -{formatPrice(order.discountAmount ?? 0)}
+                  </p>
+                  <p>
+                    Final Paid Amount:{" "}
+                    {formatPrice(
+                      order.finalAmount ??
+                        order.amountPaid ??
+                        order.totalAmount,
+                    )}
+                  </p>
+                </div>
+              )}
               {[
                 order.refundStatus,
                 order.refundedAmount,
@@ -85,7 +170,12 @@ function MyOrders() {
                 <div className="mt-4 border-t border-[var(--border-color)] pt-4">
                   <h4 className="font-semibold">Refund Information</h4>
                   {order.refundStatus != null && order.refundStatus !== "" && (
-                    <p>Refund Status: {order.refundStatus}</p>
+                    <p>
+                      Refund Status:{" "}
+                      {order.refundStatus === "required"
+                        ? "Refund Required"
+                        : order.refundStatus}
+                    </p>
                   )}
                   {order.refundedAmount != null && (
                     <p>

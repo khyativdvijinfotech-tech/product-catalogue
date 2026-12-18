@@ -63,6 +63,8 @@ export const env = Object.freeze({
   mongoUri,
   jwtSecret,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN?.trim() || '1h',
+  refreshTokenExpiresIn:
+    process.env.JWT_REFRESH_EXPIRES_IN?.trim() || '3m',
   emailUser,
   emailPass,
   stripeSecretKey,

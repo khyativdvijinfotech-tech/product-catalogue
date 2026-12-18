@@ -10,7 +10,9 @@ export async function registerRequest(registration) {
 }
 
 export async function loginRequest(credentials) {
-  const response = await apiClient.post("/auth/login", credentials);
+  const response = await apiClient.post("/auth/login", credentials, {
+    _skipAuthRefresh: true,
+  });
   return response.data;
 }
 
